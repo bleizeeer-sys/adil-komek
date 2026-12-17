@@ -180,6 +180,10 @@
             </label>
             <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
             <label class="check">
+              <input type="checkbox" name="hidePhone" id="hidePhone">
+              <span data-i18n="fHidePhone"></span>
+            </label>
+            <label class="check">
               <input type="checkbox" name="anonymous" id="anonymous">
               <span data-i18n="fAnon"></span>
             </label>
@@ -219,6 +223,7 @@
               <button class="btn small ghost" type="button" id="userLogout" data-i18n="logout"></button>
             </div>
             <div id="myList" class="my-list"></div>
+            <section class="chat-pane my-chat" id="myChat" hidden></section>
             <details class="danger-zone" id="deleteZone">
               <summary data-i18n="delTitle"></summary>
               <p class="sub" data-i18n="delText"></p>
@@ -303,6 +308,26 @@
               <button class="btn primary" type="submit" data-i18n="save"></button>
             </form>
           </details>
+          <div class="adm-tabs" role="tablist">
+            <button type="button" class="adm-tab on" data-adm-tab="inbox"><i data-icon="message"></i><span data-i18n="tabInbox"></span><span class="count" id="inboxBadge" hidden></span></button>
+            <button type="button" class="adm-tab" data-adm-tab="list"><i data-icon="book"></i><span data-i18n="tabList"></span></button>
+          </div>
+          <div id="admInbox" class="inbox">
+            <aside class="inbox-side">
+              <div class="inbox-tools">
+                <input id="inboxSearch" data-i18n-ph="search">
+                <button class="btn small" type="button" id="inboxRefresh" data-i18n="refresh"></button>
+              </div>
+              <div class="inbox-filter">
+                <button type="button" class="chip on" data-inbox-filter="all" data-i18n="all"></button>
+                <button type="button" class="chip" data-inbox-filter="waiting" data-i18n="chatWaitingF"></button>
+                <button type="button" class="chip" data-inbox-filter="psych" data-i18n="chatPsychF"></button>
+              </div>
+              <div id="inboxItems" class="inbox-items"></div>
+            </aside>
+            <section class="chat-pane" id="admChat"></section>
+          </div>
+          <div id="admList" hidden>
           <div class="admin-tools">
             <select id="adminFilter"><option value="" data-i18n="all"></option></select>
             <input id="adminSearch" data-i18n-ph="search">
@@ -312,6 +337,7 @@
           </div>
           <p class="sub" id="adminCount"></p>
           <div id="adminList" class="admin-list"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -334,5 +360,6 @@
   <?!= include('Icons'); ?>
   <?!= include('App'); ?>
   <?!= include('Verify'); ?>
+  <?!= include('ChatUi'); ?>
 </body>
 </html>

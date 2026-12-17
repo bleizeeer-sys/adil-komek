@@ -1,0 +1,319 @@
+<script>
+/* Чат: психолог (админ) ↔ оқушы (кабинет). / Чат психолога и ученика. */
+(function () {
+  'use strict';
+  var A = window.ADIL;
+  var $ = A.$, T = A.T, el = A.el;
+  var POLL_MS = 8000;
+
+  /* ================= Демо-сервер ================= */
+  (function addMock(m) {
+    var local = A.local;
+    var RKEY = 'adil_demo_requests', MKEY = 'adil_demo_msgs';
+    var read = function (k, d) { try { return JSON.parse(local.getItem(k)) || d; } catch (e) { return d; } };
+    var write = function (k, v) { try { local.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+    var now = function () { return new Date().toLocaleString('ru-RU'); };
+    var ok = function (d) { return { success: true, data: d, error: null }; };
+    var fail = function (msg) { return { success: false, data: null, error: msg }; };
+    var thread = function (r) {
+      var msgs = read(MKEY, {})[r.ticket] || [];
+      var t = [{ from: 'student', text: r.details, at: r.created }];
+      if (!msgs.length && r.reply) t.push({ from: 'psych', text: r.reply, at: r.updated });
+      return t.concat(msgs);
+    };
+    var view = function (r, admin) {
+      var v = { ticket: r.ticket, status: r.status, type: r.type, created: r.created, messages: thread(r) };
+      if (admin) { v.name = r.anonymous === 'Иә' ? '' : r.name; v.anonymous = r.anonymous; v.contact = r.contact; }
+      return v;
+    };
+    var find = function (t) { return read(RKEY, []).filter(function (r) { return r.ticket === t; })[0]; };
+    var push = function (t, from, text) {
+      var all = read(MKEY, {});
+      (all[t] = all[t] || []).push({ from: from, text: text, at: now(), ts: Date.now() });
+      write(MKEY, all);
+    };
+    m.adminInbox = function () {
+      var items = read(RKEY, []).map(function (r) {
+        var th = thread(r), last = th[th.length - 1];
+        return { ticket: r.ticket, name: r.anonymous === 'Иә' ? '' : r.name, anonymous: r.anonymous, contact: r.contact,
+          type: r.type, status: r.status, created: r.created, preview: String(last.text).slice(0, 120), lastAt: last.at,
+          lastTs: last.ts || 0, count: th.length, waiting: last.from === 'student' && r.status !== 'Жабылды' };
+      }).reverse().sort(function (a, b) { return b.lastTs - a.lastTs; });
+      return ok({ items: items, statuses: ['Жаңа', 'Қаралуда', 'Жауап берілді', 'Жабылды'] });
+    };
+    m.adminSetStatus = function (tok, t, s) {
+      var all = read(RKEY, []);
+      all.forEach(function (x) { if (x.ticket === t) { x.status = s; x.updated = now(); } });
+      write(RKEY, all);
+      return ok({ ticket: t, status: s });
+    };
+    m.adminChat = function (tok, t) { var r = find(t); return r ? ok(view(r, true)) : fail('Not found'); };
+    m.adminSend = function (tok, t, text) {
+      var r = find(t);
+      if (!r) return fail('Not found');
+      if (!String(text).trim()) return fail('Empty');
+      push(t, 'psych', String(text).trim());
+      var all = read(RKEY, []);
+      all.forEach(function (x) {
+        if (x.ticket !== t) return;
+        if (x.status === 'Жаңа' || x.status === 'Қаралуда') x.status = 'Жауап берілді';
+        x.reply = String(text).trim(); x.updated = now(); r = x;
+      });
+      write(RKEY, all);
+      return ok(view(r, true));
+    };
+    var own = function (tok, t) { var r = find(t); return r && r.account === String(tok).replace('demo-', '') ? r : null; };
+    m.myChat = function (tok, t) { var r = own(tok, t); return r ? ok(view(r)) : fail('Not found'); };
+    m.mySend = function (tok, t, text) {
+      var r = own(tok, t);
+      if (!r) return fail('Not found');
+      if (r.status === 'Жабылды') return fail(T('chatClosedNote'));
+      if (!String(text).trim()) return fail('Empty');
+      push(t, 'student', String(text).trim());
+      return ok(view(r));
+    };
+  })(A.mock);
+
+  /* ================= Ортақ чат көрінісі / Общий вид чата ================= */
+  function initials(name) {
+    var p = String(name || '').trim().split(/\s+/);
+    return ((p[0] || '?').charAt(0) + (p[1] || '').charAt(0)).toUpperCase();
+  }
+
+  /**
+   * Чатты салу. side: 'psych' | 'student'.
+   * opts: { onSend(text) → Promise, onBack(), onStatus(status) → Promise, statuses: [] }
+   */
+  function ChatView(root, side, opts) {
+    this.root = root; this.side = side; this.opts = opts; this.ticket = null; this.lastCount = 0;
+  }
+  ChatView.prototype.render = function (v) {
+    var self = this, root = this.root, me = this.side;
+    var keepDraft = root.querySelector('textarea');
+    var draft = keepDraft && this.ticket === v.ticket ? keepDraft.value : '';
+    var sameChat = this.ticket === v.ticket;
+    var scroller = root.querySelector('.chat-msgs');
+    var atBottom = !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+    this.ticket = v.ticket;
+    root.innerHTML = '';
+
+    var top = el('div', 'chat-top');
+    var back = el('button', 'icon-btn chat-back');
+    back.type = 'button';
+    back.setAttribute('aria-label', T('chatBack'));
+    back.appendChild(window.svgIcon('arrow'));
+    back.addEventListener('click', function () { self.opts.onBack(); });
+    top.appendChild(back);
+    var who = me === 'psych' ? (v.anonymous === 'Иә' || !v.name ? T('anonymous') : v.name) : T('chatPsych');
+    var av = el('span', 'chat-av' + (me === 'psych' ? '' : ' psy'), me === 'psych' ? initials(who) : '');
+    if (me !== 'psych') av.appendChild(window.svgIcon('heart'));
+    top.appendChild(av);
+    var info = el('div', 'chat-who');
+    info.appendChild(el('b', '', who));
+    var sub = v.ticket + ' · ' + A.trType(v.type) + (me === 'psych' && v.contact ? ' · ' + v.contact : '');
+    info.appendChild(el('small', '', sub));
+    top.appendChild(info);
+    if (me === 'psych' && this.opts.statuses) {
+      var sel = el('select', 'chat-status');
+      this.opts.statuses.forEach(function (s) { sel.appendChild(new Option(A.trStatus(s), s, false, s === v.status)); });
+      sel.addEventListener('change', function () { self.opts.onStatus(sel.value); });
+      top.appendChild(sel);
+    } else {
+      top.appendChild(el('span', 'badge ' + A.statusClass(v.status), A.trStatus(v.status)));
+    }
+    root.appendChild(top);
+
+    var msgs = el('div', 'chat-msgs');
+    v.messages.forEach(function (m, i) {
+      var mine = m.from === me;
+      var b = el('div', 'bubble ' + (mine ? 'me' : 'them') + (i === 0 ? ' first' : ''));
+      if (i === 0) b.appendChild(el('span', 'bubble-tag', T('chatRequest')));
+      b.appendChild(el('div', 'bubble-text', m.text));
+      b.appendChild(el('span', 'bubble-time', m.at || ''));
+      msgs.appendChild(b);
+    });
+    root.appendChild(msgs);
+
+    var closed = v.status === 'Жабылды';
+    if (closed && me === 'student') {
+      root.appendChild(el('p', 'chat-closed', T('chatClosedNote')));
+    } else {
+      var form = el('form', 'chat-input');
+      var ta = el('textarea');
+      ta.rows = 1; ta.maxLength = 2000; ta.placeholder = T('chatPh'); ta.value = draft;
+      var send = el('button', 'btn primary chat-send');
+      send.type = 'submit';
+      send.setAttribute('aria-label', T('chatSend'));
+      send.appendChild(window.svgIcon('send'));
+      form.appendChild(ta); form.appendChild(send);
+      ta.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : send.click(); }
+      });
+      ta.addEventListener('input', function () { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = ta.value.trim();
+        if (!text) return;
+        send.disabled = true;
+        self.opts.onSend(text).then(function () { var cur = root.querySelector('textarea'); if (cur) { cur.value = ''; cur.style.height = ''; } })
+          .catch(function (err) { A.toast(err.message); })
+          .then(function () { send.disabled = false; var t2 = root.querySelector('textarea'); if (t2) t2.focus(); });
+      });
+      root.appendChild(form);
+    }
+    if (!sameChat || atBottom || v.messages.length !== this.lastCount) msgs.scrollTop = msgs.scrollHeight;
+    this.lastCount = v.messages.length;
+  };
+  ChatView.prototype.empty = function () {
+    this.ticket = null;
+    this.root.innerHTML = '';
+    var e = el('div', 'chat-empty');
+    var ico = el('span', 'chat-empty-ico');
+    ico.appendChild(window.svgIcon('message'));
+    e.appendChild(ico);
+    e.appendChild(el('p', '', T('chatPick')));
+    this.root.appendChild(e);
+  };
+
+  /* ================= Психолог: «Хабарламалар» ================= */
+  var inbox = { items: [], statuses: [], open: null, filter: 'all', timer: null };
+  var admView = new ChatView($('#admChat'), 'psych', {
+    onBack: function () { inbox.open = null; $('#admInbox').classList.remove('show-chat'); admView.empty(); renderInbox(); },
+    onSend: function (text) {
+      return A.api('adminSend', A.adminToken(), inbox.open, text, A.lang()).then(function (v) { admView.render(v); refreshInbox(); });
+    },
+    onStatus: function (s) {
+      A.api('adminSetStatus', A.adminToken(), inbox.open, s, A.lang())
+        .then(function () { A.toast(T('saved') + inbox.open); refreshInbox(); })
+        .catch(function (err) { A.toast(err.message); });
+    }
+  });
+
+  function renderInbox() {
+    var box = $('#inboxItems');
+    var q = $('#inboxSearch').value.trim().toLowerCase();
+    var items = inbox.items.filter(function (it) {
+      if (inbox.filter === 'waiting' && !it.waiting) return false;
+      if (inbox.filter === 'psych' && A.trType(it.type) !== T('type_psych')) return false;
+      return !q || [it.ticket, it.name, it.contact, it.preview].join(' ').toLowerCase().indexOf(q) !== -1;
+    });
+    var waiting = inbox.items.filter(function (it) { return it.waiting; }).length;
+    var badge = $('#inboxBadge');
+    badge.textContent = waiting;
+    badge.hidden = !waiting;
+    box.innerHTML = '';
+    if (!items.length) { box.appendChild(el('p', 'muted inbox-none', T('inboxEmpty'))); return; }
+    items.forEach(function (it) {
+      var who = it.anonymous === 'Иә' || !it.name ? T('anonymous') : it.name;
+      var row = el('button', 'inbox-row' + (it.ticket === inbox.open ? ' on' : '') + (it.waiting ? ' unread' : ''));
+      row.type = 'button';
+      row.appendChild(el('span', 'chat-av', initials(who)));
+      var mid = el('span', 'inbox-mid');
+      var line1 = el('span', 'inbox-line');
+      line1.appendChild(el('b', '', who));
+      line1.appendChild(el('small', '', it.lastAt || it.created));
+      mid.appendChild(line1);
+      mid.appendChild(el('span', 'inbox-type', it.ticket + ' · ' + A.trType(it.type)));
+      mid.appendChild(el('span', 'inbox-prev', it.preview));
+      row.appendChild(mid);
+      if (it.waiting) row.appendChild(el('span', 'dot'));
+      row.addEventListener('click', function () { openAdminChat(it.ticket); });
+      box.appendChild(row);
+    });
+  }
+
+  function refreshInbox() {
+    if (!A.adminToken()) return Promise.resolve();
+    return A.api('adminInbox', A.adminToken(), A.lang()).then(function (r) {
+      inbox.items = r.items;
+      inbox.statuses = r.statuses;
+      admView.opts.statuses = r.statuses;
+      renderInbox();
+    }).catch(function (err) { A.toast(err.message); });
+  }
+
+  function openAdminChat(ticket) {
+    inbox.open = ticket;
+    $('#admInbox').classList.add('show-chat');
+    renderInbox();
+    return A.api('adminChat', A.adminToken(), ticket, A.lang()).then(function (v) {
+      if (inbox.open === ticket) admView.render(v);
+    }).catch(function (err) { A.toast(err.message); });
+  }
+
+  function loadInbox() {
+    if (!inbox.open) admView.empty();
+    refreshInbox();
+    startPolling();
+  }
+
+  function adminVisible() { return A.adminToken() && $('#admin').classList.contains('active') && !document.hidden; }
+  function myVisible() { return my.open && $('#cabinet').classList.contains('active') && !document.hidden; }
+  function startPolling() {
+    if (inbox.timer) return;
+    inbox.timer = setInterval(function () {
+      if (adminVisible() && !$('#admInbox').hidden) {
+        refreshInbox();
+        if (inbox.open) A.api('adminChat', A.adminToken(), inbox.open, A.lang())
+          .then(function (v) { if (inbox.open === v.ticket) admView.render(v); }).catch(function () { /* келесі жолы */ });
+      }
+      if (myVisible()) pollMy();
+    }, POLL_MS);
+  }
+
+  $('#inboxSearch').addEventListener('input', renderInbox);
+  $('#inboxRefresh').addEventListener('click', refreshInbox);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-inbox-filter]'), function (b) {
+    b.addEventListener('click', function () {
+      inbox.filter = b.getAttribute('data-inbox-filter');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-inbox-filter]'), function (x) { x.classList.toggle('on', x === b); });
+      renderInbox();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-adm-tab]'), function (b) {
+    b.addEventListener('click', function () {
+      var tab = b.getAttribute('data-adm-tab');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-adm-tab]'), function (x) { x.classList.toggle('on', x === b); });
+      $('#admInbox').hidden = tab !== 'inbox';
+      $('#admList').hidden = tab !== 'list';
+      if (tab === 'inbox') refreshInbox();
+    });
+  });
+
+  /* ================= Оқушы: кабинеттегі чат ================= */
+  var my = { open: null };
+  var myView = new ChatView($('#myChat'), 'student', {
+    onBack: function () { closeMy(); },
+    onSend: function (text) {
+      var u = A.user();
+      return A.api('mySend', u.token, my.open, text, A.lang()).then(function (v) { myView.render(v); });
+    }
+  });
+  function closeMy() {
+    my.open = null;
+    $('#myChat').hidden = true;
+    $('#myList').hidden = false;
+  }
+  function openMy(ticket) {
+    var u = A.user();
+    if (!u) return;
+    my.open = ticket;
+    $('#myList').hidden = true;
+    $('#myChat').hidden = false;
+    myView.empty();
+    A.api('myChat', u.token, ticket, A.lang()).then(function (v) {
+      if (my.open === ticket) myView.render(v);
+    }).catch(function (err) { A.toast(err.message); closeMy(); });
+    startPolling();
+  }
+  function pollMy() {
+    var u = A.user();
+    if (!u || !my.open) return;
+    A.api('myChat', u.token, my.open, A.lang())
+      .then(function (v) { if (my.open === v.ticket) myView.render(v); }).catch(function () { /* келесі жолы */ });
+  }
+
+  window.CHAT = { loadInbox: loadInbox, openMy: openMy, closeMy: closeMy, rerender: renderInbox };
+  if (A.adminToken()) loadInbox();
+})();
+</script>

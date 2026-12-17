@@ -155,7 +155,7 @@
         var items = load();
         var acc = String(f.token).replace('demo-', '');
         var u = loadUsers()[acc] || {};
-        items.push({ ticket: t, created: now(), name: f.anonymous ? '' : u.name, contact: f.contact || (f.anonymous ? '' : acc), account: acc,
+        items.push({ ticket: t, created: now(), name: f.anonymous ? '' : u.name, contact: f.contact || (f.anonymous || f.hidePhone ? '' : acc), account: acc,
           type: window.I18N.kk['type_' + f.type], details: f.details, anonymous: f.anonymous ? 'Иә' : 'Жоқ',
           status: 'Жаңа', reply: '', updated: now() });
         save(items);
@@ -376,7 +376,10 @@
   var formError = $('#formError');
 
   form.details.addEventListener('input', function () { $('#detailsCount').textContent = this.value.length; });
-  $('#anonymous').addEventListener('change', function () { $('#anonHint').hidden = !this.checked; });
+  $('#anonymous').addEventListener('change', function () {
+    $('#anonHint').hidden = !this.checked;
+    if (this.checked) form.hidePhone.checked = true;
+  });
 
   function showFormError(msg) { formError.textContent = msg; formError.hidden = !msg; }
 
@@ -388,6 +391,7 @@
       type: form.type.value,
       details: form.details.value.trim(),
       anonymous: form.anonymous.checked,
+      hidePhone: form.hidePhone.checked || form.anonymous.checked,
       contact: form.contact.value.trim(),
       website: form.website.value,
       lang: lang
@@ -503,6 +507,7 @@
       admin.statuses = r.statuses;
       fillStatusFilter();
       if (window.VERIFY) window.VERIFY.loadBot();
+      if (window.CHAT) window.CHAT.loadInbox();
       var link = $('#adminSheet');
       link.hidden = !r.sheetUrl;
       if (r.sheetUrl) link.href = r.sheetUrl;
@@ -696,6 +701,10 @@
       card.appendChild(el('p', 'muted', trType(it.type) + ' · ' + T('sent') + ': ' + it.created));
       card.appendChild(el('div', 'details', it.details));
       card.appendChild(it.reply ? el('div', 'reply', T('replyLabel') + '\n' + it.reply) : el('p', 'muted', T('noReply')));
+      var open = el('button', 'btn primary small', T('chatOpen'));
+      open.type = 'button';
+      open.addEventListener('click', function () { if (window.CHAT) window.CHAT.openMy(it.ticket); });
+      card.appendChild(open);
       list.appendChild(card);
     });
   }
@@ -734,7 +743,9 @@
   /* Verify.html үшін көпір / Мост для Verify.html */
   window.ADIL = {
     api: api, T: T, el: el, $: $, toast: toast, finishLogin: finishLogin,
-    adminToken: function () { return admin.token; }, lang: function () { return lang; }
+    adminToken: function () { return admin.token; }, lang: function () { return lang; },
+    user: function () { return user; }, trStatus: trStatus, trType: trType, statusClass: function (s) { return STATUS_CLASS[s] || ''; },
+    mock: mock, hasServer: hasServer, local: local, clearUser: function () { clearUser(); }
   };
 
   /* ================= Іске қосу ================= */

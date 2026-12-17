@@ -7,7 +7,7 @@ const vm = require('node:vm');
 // Code.gs is plain JS; load it into a sandbox with a CommonJS-like module object.
 const sandbox = { module: { exports: {} }, console };
 vm.createContext(sandbox);
-for (const f of ['Code.gs', 'Auth.gs', 'Telegram.gs']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), sandbox);
+for (const f of ['Code.gs', 'Auth.gs', 'Telegram.gs', 'Chat.gs']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), sandbox);
 const C = sandbox.module.exports;
 
 const valid = { name: 'Айдана', contact: '+7 (700) 123-45-67', type: 'legal', details: 'Маған құқықтық кеңес керек.', anonymous: false };
@@ -130,4 +130,32 @@ test('checkCode accepts only the right code within attempt limit', () => {
   assert.strictEqual(C.checkCode(p, '12345', 5), 'bad');
   assert.strictEqual(C.checkCode({ code: '012345', attempts: 5 }, '012345', 5), 'locked');
   assert.strictEqual(C.checkCode({ status: 'pending' }, '', 5), 'bad');
+});
+
+test('validateRequest allows empty contact when the phone is hidden', () => {
+  const base = { name: 'Айдана', contact: '', type: 'psych', details: 'Маған көмек керек, өтінемін.' };
+  assert.strictEqual(C.validateRequest(base).ok, false);
+  assert.strictEqual(C.validateRequest(Object.assign({ hidePhone: true }, base)).ok, true);
+  const v = C.validateRequest(Object.assign({ hidePhone: true }, base)).value;
+  assert.strictEqual(v.name, 'Айдана');
+  assert.strictEqual(v.contact, '');
+});
+
+test('cleanChatText trims and rejects empty or oversized text', () => {
+  assert.strictEqual(C.cleanChatText('  сәлем \r\n '), 'сәлем');
+  assert.strictEqual(C.cleanChatText('   '), '');
+  assert.strictEqual(C.cleanChatText(null), '');
+  assert.strictEqual(C.cleanChatText('x'.repeat(2001)), '');
+});
+
+test('buildThread starts with the request and shows legacy reply only without messages', () => {
+  const req = { details: 'Көмек керек', created: 'd1', reply: 'Ескі жауап', updated: 'd2' };
+  const t1 = C.buildThread(req, []);
+  assert.strictEqual(t1.length, 2);
+  assert.strictEqual(t1[0].from, 'student');
+  assert.strictEqual(t1[1].from, 'psych');
+  assert.strictEqual(C.awaitingReply(t1), false);
+  const t2 = C.buildThread(req, [{ from: 'psych', text: 'Сәлем', at: 'd3' }, { from: 'student', text: 'Рахмет', at: 'd4' }]);
+  assert.strictEqual(t2.length, 3);
+  assert.strictEqual(C.awaitingReply(t2), true);
 });

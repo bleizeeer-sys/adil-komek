@@ -52,6 +52,8 @@ var MESSAGES = {
     botTokenBad: 'Бот токені қате. @BotFather берген токенді толық көшіріңіз.',
     codeBad: 'Код қате. Telegram-дағы кодты тексеріңіз.',
     codeLocked: 'Қате код тым көп енгізілді. Қайта тіркеліңіз.',
+    chatBad: 'Хабарлама бос немесе тым ұзын (2000 таңбаға дейін).',
+    chatClosed: 'Өтініш жабылған. Жаңа өтініш жіберіңіз.',
     verifyExpired: 'Растау уақыты өтті. Қайта тіркеліп көріңіз.',
     phoneMismatch: 'Telegram-дағы нөміріңіз енгізілген нөмірмен сәйкес емес. Өз нөміріңізді енгізіңіз.',
     session: 'Сессия аяқталды. Қайта кіріңіз.', status: 'Мәртебе қате.', replyLong: 'Жауап тым ұзын (ең көбі 2000 таңба).'
@@ -71,6 +73,8 @@ var MESSAGES = {
     botTokenBad: 'Неверный токен бота. Скопируйте токен от @BotFather полностью.',
     codeBad: 'Неверный код. Проверьте код в Telegram.',
     codeLocked: 'Слишком много неверных попыток. Зарегистрируйтесь заново.',
+    chatBad: 'Сообщение пустое или слишком длинное (до 2000 символов).',
+    chatClosed: 'Обращение закрыто. Отправьте новое обращение.',
     verifyExpired: 'Время подтверждения истекло. Зарегистрируйтесь заново.',
     phoneMismatch: 'Номер в вашем Telegram не совпадает с введённым. Укажите свой номер.',
     session: 'Сессия истекла. Войдите снова.', status: 'Неверный статус.', replyLong: 'Ответ слишком длинный (максимум 2000 символов).'
@@ -119,6 +123,7 @@ function validateRequest(input) {
   }
   var lang = lang_(input.lang);
   var anonymous = input.anonymous === true || input.anonymous === 'true';
+  var hidePhone = anonymous || input.hidePhone === true || input.hidePhone === 'true';
   var name = String(input.name || '').trim();
   var contact = String(input.contact || '').trim();
   var type = String(input.type || '');
@@ -126,7 +131,7 @@ function validateRequest(input) {
 
   if (!anonymous && name.length < 2) errors.push(t_('name', lang));
   if (name.length > CONFIG.MAX_LEN.name) errors.push(t_('nameLong', lang));
-  if (!anonymous && !contact) errors.push(t_('contact', lang));
+  if (!hidePhone && !contact) errors.push(t_('contact', lang));
   if (contact && !isValidContact(contact)) {
     errors.push(t_('contactBad', lang));
   }
@@ -208,8 +213,9 @@ function submitRequest(input) {
     var user = getUser_(input && input.token);
     if (!user) return fail_(t_('needLogin', lang));
     input.name = user.name;
-    var wantsAnon = input.anonymous === true || input.anonymous === 'true';
-    input.contact = String(input.contact || '').trim() || (wantsAnon ? '' : user.phone); // анонимді болса нөмір көрсетілмейді
+    var hidePhone = input.anonymous === true || input.anonymous === 'true' ||
+      input.hidePhone === true || input.hidePhone === 'true';
+    input.contact = String(input.contact || '').trim() || (hidePhone ? '' : user.phone); // нөмір жасырылса көрсетілмейді
     var v = validateRequest(input);
     if (!v.ok) return fail_(v.errors.join(' '));
     if (!checkRateLimit_()) return fail_(t_('rate', lang));

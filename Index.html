@@ -112,6 +112,11 @@
               </ol>
               <a class="btn primary block tg-btn" id="tgLink" target="_blank" rel="noopener" data-i18n="openTg"></a>
               <p class="verify-status" id="verifyStatus" aria-live="polite"></p>
+              <form id="codeForm" class="code-form" novalidate>
+                <label for="codeInput" data-i18n="codeLabel"></label>
+                <input id="codeInput" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required>
+                <button class="btn primary block" type="submit" data-i18n="codeBtn"></button>
+              </form>
               <div class="form-error" id="verifyError" role="alert" hidden></div>
               <button class="link-btn" type="button" id="verifyCancel" data-i18n="verifyCancel"></button>
             </div>

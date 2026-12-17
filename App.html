@@ -111,11 +111,18 @@
         var pnd = demoPending[nonce];
         if (!pnd) return fail(lang === 'ru' ? 'Время подтверждения истекло.' : 'Растау уақыты өтті.');
         if (++pnd.polls < 2) return ok({ done: false });
+        if (!pnd.code) { pnd.code = '123456'; toast('DEMO: Telegram code 123456'); }
+        return ok({ done: false, codeSent: true });
+      },
+      confirmRegistration: function (nonce, code) {
+        var pnd = demoPending[nonce];
+        if (!pnd) return fail(lang === 'ru' ? 'Время подтверждения истекло.' : 'Растау уақыты өтті.');
+        if (String(code).replace(/\D/g, '') !== pnd.code) return fail(lang === 'ru' ? 'Неверный код.' : 'Код қате.');
         var users = loadUsers();
         users[pnd.phone] = { name: pnd.name, password: pnd.password };
         try { local.setItem(UKEY, JSON.stringify(users)); } catch (e) { /* ignore */ }
         delete demoPending[nonce];
-        return ok({ done: true, token: 'demo-' + pnd.phone, phone: pnd.phone, name: pnd.name });
+        return ok({ token: 'demo-' + pnd.phone, phone: pnd.phone, name: pnd.name });
       },
       adminBotStatus: function () { return ok({ username: local.getItem('demo_bot') || '' }); },
       adminSetBotToken: function (t, botToken) {

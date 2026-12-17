@@ -12,7 +12,8 @@ var AUTH = {
   PHONE_MAX_FAILS: 5,
   LOCK_SEC: 900,
   REG_PER_MIN: 10,
-  VERIFY_SEC: 900
+  VERIFY_SEC: 900,
+  CODE_ATTEMPTS: 5
 };
 
 var USER_HEADERS = ['Телефон', 'Аты-жөні', 'Тұз', 'Хэш', 'Тіркелген', 'Соңғы кіру', 'Telegram ID'];

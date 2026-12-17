@@ -42,11 +42,10 @@
   function poll(p) {
     if (Date.now() - startedAt > MAX_MS) { stop(); savePending(null); setError(T('verifyTimeout')); return; }
     A.api('checkRegistration', p.nonce, A.lang()).then(function (r) {
-      if (r.done) {
+      if (r.codeSent) {
         stop();
-        savePending(null);
-        setStatus(T('verifyDone'), true);
-        setTimeout(function () { show(false); A.finishLogin(r); }, 700);
+        setStatus(T('codeSent'), true);
+        $('#codeInput').focus();
         return;
       }
       if (r.mismatch) { stop(); savePending(null); setError(r.message); setStatus(''); return; }
@@ -71,6 +70,23 @@
   }
 
   $('#verifyCancel').addEventListener('click', cancel);
+
+  $('#codeForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p = loadPending(), btn = this.querySelector('button'), input = $('#codeInput');
+    if (!p) { setError(T('verifyTimeout')); return; }
+    if (!/^\d{6}$/.test(input.value.replace(/\D/g, ''))) { input.focus(); return; }
+    btn.disabled = true;
+    setError('');
+    A.api('confirmRegistration', p.nonce, input.value, A.lang()).then(function (u) {
+      stop();
+      savePending(null);
+      input.value = '';
+      setStatus(T('verifyDone'), true);
+      setTimeout(function () { show(false); A.finishLogin(u); }, 600);
+    }).catch(function (err) { setError(err.message); })
+      .then(function () { btn.disabled = false; });
+  });
 
   /* Бет қайта ашылса — растауды жалғастыру / Продолжить после перезагрузки */
   var saved = loadPending();

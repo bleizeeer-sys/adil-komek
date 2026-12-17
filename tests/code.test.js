@@ -122,3 +122,12 @@ test('parseStartNonce extracts only safe start payloads', () => {
   assert.strictEqual(C.parseStartNonce('/start ../../x'), '');
   assert.strictEqual(C.parseStartNonce('hello'), '');
 });
+
+test('checkCode accepts only the right code within attempt limit', () => {
+  const p = { code: '012345', attempts: 0 };
+  assert.strictEqual(C.checkCode(p, '012345', 5), 'ok');
+  assert.strictEqual(C.checkCode(p, ' 012-345 ', 5), 'ok');
+  assert.strictEqual(C.checkCode(p, '12345', 5), 'bad');
+  assert.strictEqual(C.checkCode({ code: '012345', attempts: 5 }, '012345', 5), 'locked');
+  assert.strictEqual(C.checkCode({ status: 'pending' }, '', 5), 'bad');
+});

@@ -14,7 +14,7 @@ var TG_TEXT = {
   ask: '👋 Сәлем! / Здравствуйте!\n\nТіркелуді аяқтау үшін төмендегі батырманы басып, нөміріңізбен бөлісіңіз.\n' +
     'Чтобы завершить регистрацию, нажмите кнопку ниже и поделитесь своим номером.',
   button: '📱 Нөмірді бөлісу / Поделиться номером',
-  ok: '✅ Нөмір расталды! Сайтқа оралыңыз.\n✅ Номер подтверждён! Вернитесь на сайт.',
+  code: '🔐 Растау коды / Код подтверждения:\n\n{code}\n\nКодты сайтқа енгізіңіз. Ешкімге айтпаңыз!\nВведите код на сайте. Никому его не сообщайте!',
   mismatch: '❌ Бұл нөмір сайтта енгізілген нөмірге сәйкес емес.\n❌ Этот номер не совпадает с номером, указанным на сайте.',
   notOwn: '❌ Тек өз нөміріңізбен бөлісуге болады (батырма арқылы).\n❌ Можно отправить только свой номер (через кнопку).',
   expired: '⌛ Сілтеме ескірген. Сайтта қайта тіркеліңіз.\n⌛ Ссылка устарела. Зарегистрируйтесь на сайте заново.',
@@ -36,6 +36,19 @@ function parseStartNonce(text) {
   return m ? m[1] : '';
 }
 
+/** 6 таңбалы код / 6-значный код. */
+function makeCode_() {
+  var hex = Utilities.getUuid().replace(/-/g, '');
+  return String(parseInt(hex.slice(0, 12), 16) % 1000000 + 1000000).slice(1);
+}
+
+/** Кодты тексереді: 'ok' | 'bad' | 'locked'. */
+function checkCode(pending, code, maxAttempts) {
+  if (!pending || !pending.code) return 'bad';
+  if ((pending.attempts || 0) >= maxAttempts) return 'locked';
+  return String(code || '').replace(/\D/g, '') === pending.code ? 'ok' : 'bad';
+}
+
 /* ===================== Сайттан шақырылатын функциялар ===================== */
 
 /** Сайт әр бірнеше секунд сайын шақырады. Нәтиже: {done:false} немесе {done:true, token, phone, name}. */
@@ -49,14 +62,42 @@ function checkRegistration(nonce, rawLang) {
     if (!raw) return fail_(t_('verifyExpired', lang));
     var pending = JSON.parse(raw);
     if (pending.status === 'mismatch') return ok_({ done: false, mismatch: true, message: t_('phoneMismatch', lang) });
-    if (pending.status !== 'verified') return ok_({ done: false });
-    cache.remove('preg_' + nonce);
-    var session = createUser_(pending);
-    if (!session) return fail_(t_('exists', lang));
-    session.done = true;
-    return ok_(session);
+    return ok_({ done: false, codeSent: pending.status === 'codeSent' });
   } catch (err) {
     console.error('checkRegistration failed: ' + (err && err.stack || err));
+    return fail_(t_('server', lang));
+  }
+}
+
+/** Сайттағы кодты тексеріп, пайдаланушыны жасайды. */
+function confirmRegistration(nonce, code, rawLang) {
+  var lang = lang_(rawLang);
+  try {
+    if (!/^[a-f0-9]{24}$/.test(String(nonce || ''))) return fail_(t_('verifyExpired', lang));
+    var cache = CacheService.getScriptCache();
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    var pending;
+    try {
+      var raw = cache.get('preg_' + nonce);
+      if (!raw) return fail_(t_('verifyExpired', lang));
+      pending = JSON.parse(raw);
+      var verdict = checkCode(pending, code, AUTH.CODE_ATTEMPTS);
+      if (verdict === 'locked') { cache.remove('preg_' + nonce); return fail_(t_('codeLocked', lang)); }
+      if (verdict === 'bad') {
+        pending.attempts = (pending.attempts || 0) + 1;
+        cache.put('preg_' + nonce, JSON.stringify(pending), AUTH.VERIFY_SEC);
+        return fail_(t_('codeBad', lang));
+      }
+      cache.remove('preg_' + nonce);
+    } finally {
+      lock.releaseLock();
+    }
+    var session = createUser_(pending);
+    if (!session) return fail_(t_('exists', lang));
+    return ok_(session);
+  } catch (err) {
+    console.error('confirmRegistration failed: ' + (err && err.stack || err));
     return fail_(t_('server', lang));
   }
 }
@@ -162,11 +203,18 @@ function handleTelegramMessage_(tgToken, msg) {
     var pending = JSON.parse(raw);
     var verdict = decideContact(pending.phone, msg.contact, msg.from && msg.from.id);
     if (verdict === 'notOwn') return reply(TG_TEXT.notOwn);
-    pending.status = verdict;
     pending.tgId = msg.from.id;
+    if (verdict !== 'verified') {
+      pending.status = 'mismatch';
+      cache.put('preg_' + n, JSON.stringify(pending), AUTH.VERIFY_SEC);
+      return reply(TG_TEXT.mismatch);
+    }
+    pending.status = 'codeSent';
+    pending.code = makeCode_();
+    pending.attempts = 0;
     cache.put('preg_' + n, JSON.stringify(pending), AUTH.VERIFY_SEC);
-    if (verdict === 'verified') cache.remove('tgchat_' + chatId);
-    return reply(verdict === 'verified' ? TG_TEXT.ok : TG_TEXT.mismatch);
+    cache.remove('tgchat_' + chatId);
+    return reply(TG_TEXT.code.replace('{code}', pending.code));
   }
 
   reply(TG_TEXT.hello);
@@ -175,4 +223,5 @@ function handleTelegramMessage_(tgToken, msg) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports.decideContact = decideContact;
   module.exports.parseStartNonce = parseStartNonce;
+  module.exports.checkCode = checkCode;
 }

@@ -180,6 +180,7 @@ function formatDate_(d) {
 /* ===================== Веб-қосымша ===================== */
 
 function doGet(e) {
+  try { bootstrapBot_(); } catch (err) { console.error('bootstrapBot_ failed: ' + err); }
   var page = e && e.parameter && e.parameter.page;
   var tpl = HtmlService.createTemplateFromFile('Index');
   tpl.appUrl = CONFIG.PUBLIC_URL || ScriptApp.getService().getUrl();

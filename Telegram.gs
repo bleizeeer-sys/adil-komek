@@ -68,14 +68,8 @@ function adminSetBotToken(token, botToken, rawLang) {
     if (!isAdmin_(token)) return fail_(t_('session', lang));
     var tgToken = String(botToken || '').trim();
     if (!/^\d{5,15}:[A-Za-z0-9_-]{30,50}$/.test(tgToken)) return fail_(t_('botTokenBad', lang));
-    var me = tgApi_(tgToken, 'getMe', {});
-    if (!me || !me.ok) return fail_(t_('botTokenBad', lang));
-    tgApi_(tgToken, 'deleteWebhook', {}); // getUpdates жұмыс істеуі үшін
-    var props = PropertiesService.getScriptProperties();
-    props.setProperty('TELEGRAM_BOT_TOKEN', tgToken);
-    props.setProperty('TELEGRAM_BOT_USERNAME', me.result.username);
-    props.deleteProperty('TG_OFFSET');
-    return ok_({ username: me.result.username });
+    var username = installBotToken_(tgToken);
+    return username ? ok_({ username: username }) : fail_(t_('botTokenBad', lang));
   } catch (err) {
     console.error('adminSetBotToken failed: ' + (err && err.stack || err));
     return fail_(t_('server', lang));
@@ -90,6 +84,26 @@ function adminBotStatus(token, rawLang) {
 }
 
 /* ===================== Ішкі функциялар ===================== */
+
+/** Токенді тексеріп сақтайды. Нәтиже: бот username немесе ''. */
+function installBotToken_(tgToken) {
+  var me = tgApi_(tgToken, 'getMe', {});
+  if (!me || !me.ok) return '';
+  tgApi_(tgToken, 'deleteWebhook', {}); // getUpdates жұмыс істеуі үшін
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('TELEGRAM_BOT_TOKEN', tgToken);
+  props.setProperty('TELEGRAM_BOT_USERNAME', me.result.username);
+  props.deleteProperty('TG_OFFSET');
+  return me.result.username;
+}
+
+/** Бір реттік орнату: егер жобада BOOTSTRAP_TG_TOKEN болса (репозиторийде жоқ), оны сақтайды. */
+function bootstrapBot_() {
+  if (typeof BOOTSTRAP_TG_TOKEN === 'undefined') return;
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TELEGRAM_BOT_TOKEN') === BOOTSTRAP_TG_TOKEN) return;
+  installBotToken_(BOOTSTRAP_TG_TOKEN);
+}
 
 function getBotUsername_() {
   var props = PropertiesService.getScriptProperties();

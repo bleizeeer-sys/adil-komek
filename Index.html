@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Әділ Көмек — AI for Integrity</title>
+  <?!= include('Styles'); ?>
+</head>
+<body data-app-url="<?= appUrl ?>" data-start-page="<?= startPage ?>">
+  <div id="demoBanner" class="demo-banner" data-i18n="demo" hidden></div>
+
+  <header class="topbar">
+    <a class="brand" href="#home" data-nav="home"><span class="logo">⚖</span> <span class="brand-text" data-i18n="brand">Әділ Көмек</span></a>
+    <nav id="nav">
+      <a href="#trainer" data-nav="trainer" data-i18n="navTrainer"></a>
+      <a href="#learn" data-nav="learn" data-i18n="navLearn"></a>
+      <a href="#request" data-nav="request" data-i18n="navRequest"></a>
+      <a href="#cabinet" data-nav="cabinet" data-i18n="navCabinet"></a>
+      <a href="#qr" data-nav="qr">QR</a>
+      <a href="#about" data-nav="about" data-i18n="navAbout"></a>
+    </nav>
+    <div class="lang-switch" role="group" aria-label="Тіл / Язык">
+      <button type="button" data-lang="kk">ҚАЗ</button>
+      <button type="button" data-lang="ru">РУС</button>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">☰</button>
+  </header>
+
+  <main>
+    <!-- ===== Басты / Главная ===== -->
+    <section id="home" class="hero">
+      <div class="wrap">
+        <p class="eyebrow" data-i18n="eyebrow"></p>
+        <h1 data-i18n="heroTitle"></h1>
+        <p class="lead" data-i18n="heroLead"></p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#trainer" data-nav="trainer" data-i18n="heroStart"></a>
+          <a class="btn ghost" href="#request" data-nav="request" data-i18n="heroHelp"></a>
+        </div>
+        <div class="stats">
+          <div><b>8</b><span data-i18n="stat1"></span></div>
+          <div><b>6</b><span data-i18n="stat2"></span></div>
+          <div><b>24/7</b><span data-i18n="stat3"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Тренажер ===== -->
+    <section id="trainer" class="section">
+      <div class="wrap">
+        <h2 data-i18n="trainerTitle"></h2>
+        <p class="sub" data-i18n="trainerSub"></p>
+        <div class="chat-card">
+          <div class="chat-head">
+            <span class="avatar">🤖</span>
+            <div><b data-i18n="botName"></b><small id="trainerProgress"></small></div>
+            <span class="score" id="trainerScore"></span>
+          </div>
+          <div class="chat-log" id="chatLog" aria-live="polite"></div>
+          <div class="chat-options" id="chatOptions"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Құқықтық білім ===== -->
+    <section id="learn" class="section alt">
+      <div class="wrap">
+        <h2 data-i18n="learnTitle"></h2>
+        <p class="sub" data-i18n="learnSub"></p>
+        <div class="cards" id="learnCards"></div>
+        <div class="quiz-card">
+          <h3 data-i18n="quizTitle"></h3>
+          <div id="quizBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Өтініш / Обращение ===== -->
+    <section id="request" class="section">
+      <div class="wrap narrow">
+        <div class="form-card">
+          <h2 data-i18n="brand"></h2>
+          <p class="sub" data-i18n="formSub"></p>
+
+          <div id="authBox" class="auth-box">
+            <p class="auth-note" data-i18n="authNote"></p>
+            <div class="tabs" role="tablist">
+              <button type="button" class="tab on" data-auth-tab="register" data-i18n="register"></button>
+              <button type="button" class="tab" data-auth-tab="login" data-i18n="login"></button>
+            </div>
+            <form id="authForm" novalidate>
+              <label><span data-i18n="phone"></span>
+                <input name="phone" type="tel" inputmode="tel" maxlength="20" placeholder="+7 (700) 000-00-00" autocomplete="tel" required>
+              </label>
+              <label id="authNameRow"><span data-i18n="fName"></span>
+                <input name="name" maxlength="80" data-i18n-ph="fNamePh" autocomplete="name">
+              </label>
+              <label><span data-i18n="password"></span>
+                <input name="password" type="password" minlength="6" maxlength="64" data-i18n-ph="passPh" autocomplete="new-password" required>
+              </label>
+              <div class="form-error" id="authError" role="alert" hidden></div>
+              <button class="btn primary block" type="submit" id="authBtn" data-i18n="register"></button>
+            </form>
+          </div>
+
+          <form id="requestForm" novalidate hidden>
+            <p class="whoami" id="whoami"></p>
+            <label><span data-i18n="fContact"></span>
+              <input name="contact" maxlength="40" data-i18n-ph="fContactPh">
+            </label>
+            <label><span data-i18n="fType"></span>
+              <select name="type" required>
+                <option value="legal" data-i18n="type_legal"></option>
+                <option value="corruption" data-i18n="type_corruption"></option>
+                <option value="psych" data-i18n="type_psych"></option>
+                <option value="idea" data-i18n="type_idea"></option>
+                <option value="other" data-i18n="type_other"></option>
+              </select>
+            </label>
+            <label><span data-i18n="fDetails"></span>
+              <textarea name="details" rows="6" maxlength="3000" data-i18n-ph="fDetailsPh" required></textarea>
+              <small class="counter"><span id="detailsCount">0</span> / 3000</small>
+            </label>
+            <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+            <label class="check">
+              <input type="checkbox" name="anonymous" id="anonymous">
+              <span data-i18n="fAnon"></span>
+            </label>
+            <p class="hint" id="anonHint" data-i18n="fAnonHint" hidden></p>
+            <div class="form-error" id="formError" role="alert" hidden></div>
+            <button class="btn primary block" type="submit" id="submitBtn" data-i18n="fSubmit"></button>
+          </form>
+
+          <div class="success" id="formSuccess" hidden>
+            <div class="big-check">✓</div>
+            <h3 data-i18n="okTitle"></h3>
+            <p data-i18n="okText"></p>
+            <div class="ticket"><span id="ticketValue"></span><button class="btn small" id="copyTicket" type="button" data-i18n="copy"></button></div>
+            <div class="row-actions">
+              <a class="btn ghost" href="#status" data-nav="status" id="goStatus" data-i18n="checkStatusBtn"></a>
+              <button class="btn ghost" type="button" id="newRequest" data-i18n="newRequest"></button>
+            </div>
+          </div>
+        </div>
+        <p class="emergency" data-i18n-html="emergency"></p>
+      </div>
+    </section>
+
+    <!-- ===== Кабинет ===== -->
+    <section id="cabinet" class="section alt">
+      <div class="wrap narrow">
+        <div class="form-card">
+          <h2 data-i18n="navCabinet"></h2>
+          <div id="cabinetGuest">
+            <p class="sub" data-i18n="cabGuest"></p>
+            <div class="row-actions"><a class="btn primary" href="#request" data-nav="request" data-i18n="cabLoginBtn"></a></div>
+          </div>
+          <div id="cabinetUser" hidden>
+            <p class="sub" id="cabHello"></p>
+            <div class="row-actions">
+              <button class="btn small" type="button" id="cabRefresh" data-i18n="refresh"></button>
+              <button class="btn small ghost" type="button" id="userLogout" data-i18n="logout"></button>
+            </div>
+            <div id="myList" class="my-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== QR ===== -->
+    <section id="qr" class="section">
+      <div class="wrap narrow">
+        <div class="form-card qr-card" id="qrPoster">
+          <h2 data-i18n="qrTitle"></h2>
+          <p class="sub" data-i18n="qrSub"></p>
+          <div id="qrImage" class="qr-image"></div>
+          <p class="qr-url"><a id="qrLink" target="_blank" rel="noopener"></a></p>
+          <ol class="qr-steps">
+            <li data-i18n="qrStep1"></li><li data-i18n="qrStep2"></li><li data-i18n="qrStep3"></li>
+          </ol>
+          <div class="row-actions no-print">
+            <button class="btn primary" type="button" id="qrPrint" data-i18n="qrPrint"></button>
+            <a class="btn ghost" id="qrDownload" download="adil-komek-qr.gif" data-i18n="qrDownload"></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Мәртебе / Статус ===== -->
+    <section id="status" class="section alt">
+      <div class="wrap narrow">
+        <div class="form-card">
+          <h2 data-i18n="statusTitle"></h2>
+          <p class="sub" data-i18n="statusSub"></p>
+          <form id="statusForm" class="inline-form">
+            <input name="ticket" placeholder="ADL-XXXXXX" maxlength="12" required aria-label="ADL-XXXXXX">
+            <button class="btn primary" type="submit" data-i18n="check"></button>
+          </form>
+          <div id="statusResult"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Жоба туралы / О проекте ===== -->
+    <section id="about" class="section">
+      <div class="wrap">
+        <h2 data-i18n="navAbout"></h2>
+        <div class="about-grid">
+          <article><h3 data-i18n="aGoal"></h3><div data-i18n-html="aGoalText"></div></article>
+          <article><h3 data-i18n="aAi"></h3><div data-i18n-html="aAiText"></div></article>
+          <article><h3 data-i18n="aFeat"></h3><div data-i18n-html="aFeatText"></div></article>
+          <article><h3 data-i18n="aPract"></h3><div data-i18n-html="aPractText"></div></article>
+          <article><h3 data-i18n="aUse"></h3><div data-i18n-html="aUseText"></div></article>
+          <article><h3 data-i18n="aLaw"></h3><div data-i18n-html="aLawText"></div></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Админ ===== -->
+    <section id="admin" class="section alt" hidden>
+      <div class="wrap">
+        <h2 data-i18n="adminTitle"></h2>
+        <form id="loginForm" class="inline-form narrow-form">
+          <input type="password" name="password" data-i18n-ph="password" required autocomplete="current-password">
+          <button class="btn primary" type="submit" data-i18n="login"></button>
+        </form>
+        <div id="adminError" class="form-error" role="alert" hidden></div>
+        <div id="adminPanel" hidden>
+          <div class="admin-tools">
+            <select id="adminFilter"><option value="" data-i18n="all"></option></select>
+            <input id="adminSearch" data-i18n-ph="search">
+            <button class="btn small" id="adminRefresh" type="button" data-i18n="refresh"></button>
+            <a class="btn small" id="adminSheet" target="_blank" rel="noopener" data-i18n="openSheet"></a>
+            <button class="btn small ghost" id="adminLogout" type="button" data-i18n="logout"></button>
+          </div>
+          <p class="sub" id="adminCount"></p>
+          <div id="adminList" class="admin-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p>© 2026 <span data-i18n="brand"></span> · AI for Integrity · «Парасатты ұрпақ»</p>
+      <a href="#admin" data-nav="admin" class="muted" data-i18n="admin"></a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <?!= include('I18n'); ?>
+  <?!= include('Content'); ?>
+  <?!= include('ContentRu'); ?>
+  <?!= include('App'); ?>
+</body>
+</html>

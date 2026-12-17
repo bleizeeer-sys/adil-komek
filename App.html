@@ -1,0 +1,705 @@
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var el = function (tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+
+  /* ================= Тіл / Язык ================= */
+  var store = {
+    get: function (k, s) { try { return (s || sessionStorage).getItem(k); } catch (e) { return null; } },
+    set: function (k, v, s) { try { (s || sessionStorage).setItem(k, v); } catch (e) { /* storage blocked */ } },
+    del: function (k) { try { sessionStorage.removeItem(k); } catch (e) { /* storage blocked */ } }
+  };
+  var local = (function () { try { return localStorage; } catch (e) { return null; } })();
+
+  var lang = store.get('adil_lang', local) ||
+    (/^ru/i.test(navigator.language || '') ? 'ru' : 'kk');
+  if (!window.I18N[lang]) lang = 'kk';
+  var C = lang === 'ru' ? window.CONTENT_RU : window.CONTENT_KK;
+
+  function T(key, vars) {
+    var s = (window.I18N[lang] && window.I18N[lang][key]) || window.I18N.kk[key] || key;
+    if (vars) Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
+    return s;
+  }
+
+  /* Сервер кестеде қазақша мәндерді сақтайды — көрсету үшін аударамыз. */
+  var STATUS_KEYS = { 'Жаңа': 'st_new', 'Қаралуда': 'st_review', 'Жауап берілді': 'st_answered', 'Жабылды': 'st_closed' };
+  var STATUS_CLASS = { 'Жаңа': '', 'Қаралуда': 's1', 'Жауап берілді': 's2', 'Жабылды': 's3' };
+  var TYPE_KEYS = {};
+  ['legal', 'corruption', 'psych', 'idea', 'other'].forEach(function (k) { TYPE_KEYS[window.I18N.kk['type_' + k]] = 'type_' + k; });
+  function trStatus(s) { return STATUS_KEYS[s] ? T(STATUS_KEYS[s]) : s; }
+  function trType(t) { return TYPE_KEYS[t] ? T(TYPE_KEYS[t]) : t; }
+
+  function applyStatic() {
+    document.documentElement.lang = lang;
+    $$('[data-i18n]').forEach(function (n) { n.textContent = T(n.getAttribute('data-i18n')); });
+    $$('[data-i18n-html]').forEach(function (n) { n.innerHTML = T(n.getAttribute('data-i18n-html')); }); // статикалық сөздік
+    $$('[data-i18n-ph]').forEach(function (n) {
+      n.placeholder = T(n.getAttribute('data-i18n-ph'));
+      n.setAttribute('aria-label', n.placeholder);
+    });
+    $$('.lang-switch button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-lang') === lang); });
+  }
+
+  function setLang(next) {
+    if (next === lang || !window.I18N[next]) return;
+    lang = next;
+    C = lang === 'ru' ? window.CONTENT_RU : window.CONTENT_KK;
+    store.set('adil_lang', lang, local);
+    applyStatic();
+    renderLearn();
+    quiz = { i: 0, score: 0 };
+    renderQuiz();
+    startTrainer();
+    if (lastStatus) renderStatus(lastStatus);
+    setAuthMode(authMode);
+    renderAuthState();
+    renderMy();
+    renderQr();
+    if (admin.token && !$('#adminPanel').hidden) { fillStatusFilter(); renderAdmin(); }
+  }
+  $$('.lang-switch button').forEach(function (b) {
+    b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
+  });
+
+  /* ================= Сервермен байланыс ================= */
+  var hasServer = !!(window.google && google.script && google.script.run);
+
+  function callServer(fn, args) {
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      runner[fn].apply(runner, args);
+    });
+  }
+
+  /* Демо-сервер: тек файлды Apps Script-сіз ашқанда қолданылады. */
+  var mock = (function () {
+    var KEY = 'adil_demo_requests';
+    var load = function () { try { return JSON.parse(local.getItem(KEY)) || []; } catch (e) { return []; } };
+    var save = function (items) { try { local.setItem(KEY, JSON.stringify(items)); } catch (e) { /* ignore */ } };
+    var now = function () { return new Date().toLocaleString('ru-RU'); };
+    var UKEY = 'adil_demo_users';
+    var loadUsers = function () { try { return JSON.parse(local.getItem(UKEY)) || {}; } catch (e) { return {}; } };
+    var normPhone = function (r) {
+      var d = String(r || '').replace(/\D/g, '');
+      if (d.length === 11 && d.charAt(0) === '8') d = '7' + d.slice(1);
+      if (d.length === 10) d = '7' + d;
+      return /^7\d{10}$/.test(d) ? '+' + d : '';
+    };
+    var ok = function (d) { return { success: true, data: d, error: null }; };
+    var fail = function (m) { return { success: false, data: null, error: m }; };
+    return {
+      userRegister: function (f) {
+        var users = loadUsers(), p = normPhone(f.phone);
+        if (!p) return fail(lang === 'ru' ? 'Неверный номер телефона.' : 'Телефон нөмірі қате.');
+        if (users[p]) return fail(lang === 'ru' ? 'Этот номер уже зарегистрирован.' : 'Бұл нөмір тіркелген.');
+        if (String(f.password).length < 6) return fail(lang === 'ru' ? 'Пароль не менее 6 символов.' : 'Құпия сөз кемінде 6 таңба.');
+        users[p] = { name: f.name, password: f.password };
+        try { local.setItem(UKEY, JSON.stringify(users)); } catch (e) { /* ignore */ }
+        return ok({ token: 'demo-' + p, phone: p, name: f.name });
+      },
+      userLogin: function (f) {
+        var u = loadUsers()[normPhone(f.phone)];
+        if (!u || u.password !== f.password) return fail(lang === 'ru' ? 'Неверный номер или пароль.' : 'Нөмір немесе құпия сөз қате.');
+        return ok({ token: 'demo-' + normPhone(f.phone), phone: normPhone(f.phone), name: u.name });
+      },
+      userLogout: function () { return ok(true); },
+      myRequests: function (tok) {
+        var p = String(tok).replace('demo-', '');
+        return ok({ items: load().filter(function (x) { return x.account === p; }).reverse() });
+      },
+      submitRequest: function (f) {
+        if (!f.token) return fail(T('errNameContact'));
+        if (String(f.details).trim().length < 10) return fail(T('errShort'));
+        var t = 'ADL-' + Math.random().toString(36).slice(2, 8).toUpperCase().replace(/[01IO]/g, '7');
+        var items = load();
+        var acc = String(f.token).replace('demo-', '');
+        var u = loadUsers()[acc] || {};
+        items.push({ ticket: t, created: now(), name: f.anonymous ? '' : u.name, contact: f.contact || (f.anonymous ? '' : acc), account: acc,
+          type: window.I18N.kk['type_' + f.type], details: f.details, anonymous: f.anonymous ? 'Иә' : 'Жоқ',
+          status: 'Жаңа', reply: '', updated: now() });
+        save(items);
+        return ok({ ticket: t });
+      },
+      checkStatus: function (t) {
+        var it = load().filter(function (x) { return x.ticket === String(t).toUpperCase().trim(); })[0];
+        return it ? ok(it) : fail(lang === 'ru' ? 'Обращение с таким номером не найдено.' : 'Мұндай нөмірлі өтініш табылмады.');
+      },
+      adminLogin: function (p) { return p === 'demo' ? ok({ token: 'demo' }) : fail('Demo password: demo'); },
+      adminLogout: function () { return ok(true); },
+      adminList: function () {
+        return ok({ items: load().slice().reverse(), statuses: Object.keys(STATUS_KEYS), sheetUrl: '' });
+      },
+      adminUpdate: function (tok, t, s, r) {
+        var items = load();
+        items.forEach(function (x) { if (x.ticket === t) { x.status = s; x.reply = r; x.updated = now(); } });
+        save(items);
+        return ok({ ticket: t, status: s, updated: now() });
+      }
+    };
+  })();
+
+  function api(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    var p = hasServer ? callServer(fn, args)
+      : new Promise(function (res) { setTimeout(function () { res(mock[fn].apply(null, args)); }, 400); });
+    return p.then(function (r) {
+      if (!r || !r.success) throw new Error((r && r.error) || T('errUnknown'));
+      return r.data;
+    }, function (err) {
+      console.error(fn + ' failed', err);
+      throw new Error(T('errNetwork'));
+    });
+  }
+
+  if (!hasServer) $('#demoBanner').hidden = false;
+
+  var toastTimer;
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+
+  /* ================= Навигация ================= */
+  function goTo(id) {
+    if (id === 'admin') {
+      $('#admin').hidden = false;
+      if (admin.token) loadAdmin();
+    }
+    var target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#nav').classList.remove('open');
+    $('#menuBtn').setAttribute('aria-expanded', 'false');
+  }
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest('[data-nav]');
+    if (!link) return;
+    e.preventDefault();
+    goTo(link.getAttribute('data-nav'));
+  });
+  $('#menuBtn').addEventListener('click', function () {
+    var open = $('#nav').classList.toggle('open');
+    this.setAttribute('aria-expanded', String(open));
+  });
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        $$('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-nav') === en.target.id); });
+      });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    $$('main section').forEach(function (s) { io.observe(s); });
+  }
+
+  /* ================= Тренажер-бот ================= */
+  var trainer = { i: 0, score: 0, run: 0 };
+  var chatLog = $('#chatLog'), chatOptions = $('#chatOptions');
+
+  function botSay(text, cls) {
+    var run = trainer.run;
+    return new Promise(function (resolve) {
+      var typing = el('div', 'msg bot typing', T('typing'));
+      chatLog.appendChild(typing);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      setTimeout(function () {
+        typing.remove();
+        if (run !== trainer.run) return; // тіл ауысса, ескі хабар шықпайды
+        chatLog.appendChild(el('div', 'msg bot' + (cls ? ' ' + cls : ''), text));
+        chatLog.scrollTop = chatLog.scrollHeight;
+        resolve();
+      }, Math.min(1200, 350 + text.length * 4));
+    });
+  }
+  function userSay(text) {
+    chatLog.appendChild(el('div', 'msg user', text));
+    chatLog.scrollTop = chatLog.scrollHeight;
+  }
+  function setOptions(list) {
+    chatOptions.innerHTML = '';
+    list.forEach(function (o) {
+      var b = el('button', 'btn ' + (o.primary ? 'primary' : 'ghost'), o.text);
+      b.type = 'button';
+      b.addEventListener('click', function () { chatOptions.innerHTML = ''; o.onClick(); });
+      chatOptions.appendChild(b);
+    });
+  }
+  function updateScore() {
+    $('#trainerScore').textContent = trainer.score + ' ' + T('points');
+    $('#trainerProgress').textContent = trainer.i < C.SCENARIOS.length
+      ? T('situation') + ' ' + (trainer.i + 1) + ' / ' + C.SCENARIOS.length : T('finished');
+  }
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function startTrainer() {
+    trainer = { i: 0, score: 0, run: trainer.run + 1 };
+    chatLog.innerHTML = '';
+    chatOptions.innerHTML = '';
+    updateScore();
+    $('#trainerProgress').textContent = T('ready');
+    botSay(T('botHello', { n: C.SCENARIOS.length })).then(function () {
+      setOptions([{ text: T('letsGo'), primary: true, onClick: function () { userSay(T('letsGo')); askScenario(); } }]);
+    });
+  }
+  function askScenario() {
+    var s = C.SCENARIOS[trainer.i];
+    updateScore();
+    botSay('📍 ' + s.title + '\n' + s.text).then(function () {
+      setOptions(shuffle(s.options).map(function (o) { return { text: o.text, onClick: function () { answer(o); } }; }));
+    });
+  }
+  function answer(o) {
+    userSay(o.text);
+    if (o.correct) trainer.score += 10;
+    updateScore();
+    var correctText = C.SCENARIOS[trainer.i].options.filter(function (x) { return x.correct; })[0].text;
+    var msg = o.correct ? '✅ ' + o.why : '❌ ' + o.why + '\n\n' + T('rightAnswer') + ': «' + correctText + '»';
+    botSay(msg, o.correct ? 'good' : 'badm').then(function () {
+      trainer.i++;
+      if (trainer.i < C.SCENARIOS.length) setOptions([{ text: T('nextCase'), primary: true, onClick: askScenario }]);
+      else finishTrainer();
+    });
+  }
+  function finishTrainer() {
+    updateScore();
+    var max = C.SCENARIOS.length * 10, s = trainer.score;
+    var level = T(s === max ? 'lvl3' : s >= max * 0.6 ? 'lvl2' : 'lvl1');
+    botSay(T('trainerDone', { s: s, m: max, level: level })).then(function () {
+      setOptions([
+        { text: T('restart'), primary: true, onClick: startTrainer },
+        { text: T('readLearn'), onClick: function () { goTo('learn'); setOptions([{ text: T('restart'), primary: true, onClick: startTrainer }]); } }
+      ]);
+    });
+  }
+
+  /* ================= Құқықтық білім және тест ================= */
+  function renderLearn() {
+    var box = $('#learnCards');
+    box.innerHTML = '';
+    C.TOPICS.forEach(function (t) {
+      var d = el('details', 'card');
+      var sum = el('summary');
+      sum.appendChild(el('span', 'ico', t.icon));
+      sum.appendChild(el('span', '', t.title));
+      var body = el('div', 'body');
+      body.innerHTML = t.html; // статикалық мазмұн, қолданушы деректері емес
+      d.appendChild(sum);
+      d.appendChild(body);
+      box.appendChild(d);
+    });
+  }
+
+  var quiz = { i: 0, score: 0 };
+  function renderQuiz() {
+    var box = $('#quizBox');
+    box.innerHTML = '';
+    if (quiz.i >= C.QUIZ.length) {
+      box.appendChild(el('p', 'quiz-q', T('quizResult', { s: quiz.score, m: C.QUIZ.length })));
+      var again = el('button', 'btn primary', T('again'));
+      again.type = 'button';
+      again.addEventListener('click', function () { quiz = { i: 0, score: 0 }; renderQuiz(); });
+      box.appendChild(again);
+      return;
+    }
+    var item = C.QUIZ[quiz.i];
+    var bar = el('div', 'progress');
+    var fill = el('i');
+    fill.style.width = (quiz.i / C.QUIZ.length * 100) + '%';
+    bar.appendChild(fill);
+    box.appendChild(bar);
+    box.appendChild(el('p', 'muted', T('question') + ' ' + (quiz.i + 1) + ' / ' + C.QUIZ.length));
+    box.appendChild(el('p', 'quiz-q', item.q));
+    var actions = el('div', 'quiz-actions');
+    [{ t: T('truth'), v: true }, { t: T('myth'), v: false }].forEach(function (opt) {
+      var b = el('button', 'btn ghost', opt.t);
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        var right = opt.v === item.answer;
+        if (right) quiz.score++;
+        $$('button', actions).forEach(function (x) { x.disabled = true; });
+        box.appendChild(el('div', 'quiz-exp ' + (right ? 'good' : 'badm'), T(right ? 'correct' : 'wrong') + item.exp));
+        var next = el('button', 'btn primary', T(quiz.i + 1 < C.QUIZ.length ? 'next' : 'seeResult'));
+        next.type = 'button';
+        next.style.marginTop = '12px';
+        next.addEventListener('click', function () { quiz.i++; renderQuiz(); });
+        box.appendChild(next);
+      });
+      actions.appendChild(b);
+    });
+    box.appendChild(actions);
+  }
+
+  /* ================= Өтініш формасы ================= */
+  var form = $('#requestForm');
+  var formError = $('#formError');
+
+  form.details.addEventListener('input', function () { $('#detailsCount').textContent = this.value.length; });
+  $('#anonymous').addEventListener('change', function () { $('#anonHint').hidden = !this.checked; });
+
+  function showFormError(msg) { formError.textContent = msg; formError.hidden = !msg; }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!user) { renderAuthState(); return showFormError(T('errNameContact')); }
+    var data = {
+      token: user.token,
+      type: form.type.value,
+      details: form.details.value.trim(),
+      anonymous: form.anonymous.checked,
+      contact: form.contact.value.trim(),
+      website: form.website.value,
+      lang: lang
+    };
+    if (data.details.length < 10) return showFormError(T('errShort'));
+    showFormError('');
+    var btn = $('#submitBtn');
+    btn.disabled = true;
+    btn.textContent = T('sending');
+    api('submitRequest', data).then(function (res) {
+      $('#ticketValue').textContent = res.ticket;
+      store.set('last_ticket', res.ticket);
+      form.hidden = true;
+      $('#formSuccess').hidden = false;
+      form.reset();
+      $('#detailsCount').textContent = '0';
+      $('#anonHint').hidden = true;
+      loadMy();
+    }).catch(function (err) {
+      if (SESSION_RE.test(err.message)) clearUser();
+      showFormError(err.message);
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = T('fSubmit');
+    });
+  });
+
+  $('#copyTicket').addEventListener('click', function () {
+    var text = $('#ticketValue').textContent;
+    var fallback = function () {
+      var ta = el('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast(T('copied') + text); } catch (e) { toast(T('copyManual') + text); }
+      ta.remove();
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast(T('copied') + text); }, fallback);
+    else fallback();
+  });
+  $('#newRequest').addEventListener('click', function () { $('#formSuccess').hidden = true; renderAuthState(); });
+  $('#goStatus').addEventListener('click', function () { $('#statusForm').ticket.value = $('#ticketValue').textContent; });
+
+  /* ================= Мәртебе ================= */
+  var lastStatus = null;
+  var savedTicket = store.get('last_ticket');
+  if (savedTicket) $('#statusForm').ticket.value = savedTicket;
+
+  function renderStatus(r) {
+    var out = $('#statusResult');
+    out.innerHTML = '';
+    var box = el('div', 'status-box');
+    var head = el('p');
+    head.appendChild(el('b', '', r.ticket + '  '));
+    head.appendChild(el('span', 'badge ' + (STATUS_CLASS[r.status] || ''), trStatus(r.status)));
+    box.appendChild(head);
+    box.appendChild(el('p', 'muted', trType(r.type) + ' · ' + T('sent') + ': ' + r.created +
+      (r.updated ? ' · ' + T('updated') + ': ' + r.updated : '')));
+    box.appendChild(r.reply ? el('div', 'reply', T('replyLabel') + '\n' + r.reply) : el('p', 'muted', T('noReply')));
+    out.appendChild(box);
+  }
+
+  $('#statusForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var out = $('#statusResult');
+    var btn = this.querySelector('button');
+    out.innerHTML = '';
+    out.appendChild(el('p', 'muted', T('checking')));
+    btn.disabled = true;
+    lastStatus = null;
+    api('checkStatus', this.ticket.value, lang).then(function (r) {
+      lastStatus = r;
+      renderStatus(r);
+    }).catch(function (err) {
+      out.innerHTML = '';
+      out.appendChild(el('div', 'form-error', err.message));
+    }).then(function () { btn.disabled = false; });
+  });
+
+  /* ================= Админ панелі ================= */
+  var admin = { token: store.get('adm_token'), items: [], statuses: [] };
+  var adminError = $('#adminError');
+  function showAdminError(msg) { adminError.textContent = msg; adminError.hidden = !msg; }
+  function setAdminView(loggedIn) { $('#loginForm').hidden = loggedIn; $('#adminPanel').hidden = !loggedIn; }
+
+  $('#loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = this;
+    showAdminError('');
+    api('adminLogin', f.password.value, lang).then(function (r) {
+      admin.token = r.token;
+      store.set('adm_token', r.token);
+      f.reset();
+      setAdminView(true);
+      loadAdmin();
+    }).catch(function (err) { showAdminError(err.message); });
+  });
+
+  function fillStatusFilter() {
+    var filter = $('#adminFilter');
+    var current = filter.value;
+    filter.innerHTML = '';
+    filter.appendChild(new Option(T('all'), ''));
+    admin.statuses.forEach(function (s) { filter.appendChild(new Option(trStatus(s), s)); });
+    filter.value = current;
+  }
+
+  function loadAdmin() {
+    showAdminError('');
+    $('#adminCount').textContent = T('loading');
+    api('adminList', admin.token, lang).then(function (r) {
+      admin.items = r.items;
+      admin.statuses = r.statuses;
+      fillStatusFilter();
+      var link = $('#adminSheet');
+      link.hidden = !r.sheetUrl;
+      if (r.sheetUrl) link.href = r.sheetUrl;
+      renderAdmin();
+    }).catch(function (err) {
+      showAdminError(err.message);
+      logout();
+    });
+  }
+
+  function renderAdmin() {
+    var list = $('#adminList');
+    var f = $('#adminFilter').value;
+    var q = $('#adminSearch').value.trim().toLowerCase();
+    var items = admin.items.filter(function (it) {
+      if (f && it.status !== f) return false;
+      if (!q) return true;
+      return [it.ticket, it.name, it.contact, it.details, it.type].join(' ').toLowerCase().indexOf(q) !== -1;
+    });
+    var newCount = admin.items.filter(function (it) { return it.status === 'Жаңа'; }).length;
+    $('#adminCount').textContent = T('adminCount', { a: admin.items.length, n: newCount, s: items.length });
+    list.innerHTML = '';
+    if (!items.length) { list.appendChild(el('p', 'muted', T('noItems'))); return; }
+    items.forEach(function (it) { list.appendChild(renderAdminItem(it)); });
+  }
+
+  function renderAdminItem(it) {
+    var card = el('div', 'adm-item');
+    var head = el('header');
+    head.appendChild(el('b', '', it.ticket));
+    head.appendChild(el('span', 'badge ' + (STATUS_CLASS[it.status] || ''), trStatus(it.status)));
+    head.appendChild(el('span', 'meta', trType(it.type) + ' · ' + it.created));
+    card.appendChild(head);
+    var who = it.anonymous === 'Иә' ? T('anonymous') : (it.name || '—');
+    card.appendChild(el('div', 'meta', '👤 ' + who + (it.contact ? ' · 📞 ' + it.contact : '')));
+    card.appendChild(el('div', 'details', it.details));
+
+    var edit = el('div', 'edit');
+    var sel = el('select');
+    admin.statuses.forEach(function (s) { sel.appendChild(new Option(trStatus(s), s, false, s === it.status)); });
+    var ta = el('textarea');
+    ta.rows = 2;
+    ta.maxLength = 2000;
+    ta.placeholder = T('replyPh');
+    ta.value = it.reply || '';
+    var save = el('button', 'btn primary small', T('save'));
+    save.type = 'button';
+    save.addEventListener('click', function () {
+      save.disabled = true;
+      var reply = ta.value.trim();
+      var status = sel.value === 'Жаңа' && reply ? 'Жауап берілді' : sel.value;
+      api('adminUpdate', admin.token, it.ticket, status, reply, lang).then(function (r) {
+        it.status = r.status; it.reply = reply; it.updated = r.updated;
+        toast(T('saved') + it.ticket);
+        renderAdmin();
+      }).catch(function (err) { toast(err.message); }).then(function () { save.disabled = false; });
+    });
+    edit.appendChild(sel); edit.appendChild(ta); edit.appendChild(save);
+    card.appendChild(edit);
+    return card;
+  }
+
+  function logout() {
+    if (admin.token) api('adminLogout', admin.token).catch(function () { /* сессия бәрібір жойылады */ });
+    admin.token = null;
+    store.del('adm_token');
+    setAdminView(false);
+  }
+
+  $('#adminFilter').addEventListener('change', renderAdmin);
+  $('#adminSearch').addEventListener('input', renderAdmin);
+  $('#adminRefresh').addEventListener('click', loadAdmin);
+  $('#adminLogout').addEventListener('click', logout);
+  if (admin.token) setAdminView(true);
+
+  /* ================= Тіркелу / кіру (телефон нөмірі) ================= */
+  var SESSION_RE = /кіріңіз|тіркеліңіз|войдите|зарегистрируйтесь/i;
+  var user = (function () { try { return JSON.parse(store.get('adil_user', local)); } catch (e) { return null; } })();
+  var authMode = 'register';
+  var myItems = null;
+
+  function saveUser(u) {
+    user = u;
+    if (u) store.set('adil_user', JSON.stringify(u), local);
+    else { try { local.removeItem('adil_user'); } catch (e) { /* ignore */ } }
+  }
+  function clearUser() { saveUser(null); myItems = null; renderAuthState(); renderMy(); }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    $$('[data-auth-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-auth-tab') === mode); });
+    $('#authNameRow').hidden = mode !== 'register';
+    $('#authBtn').textContent = T(mode === 'register' ? 'register' : 'login');
+    $('#authForm').password.setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
+    $('#authError').hidden = true;
+  }
+  $$('[data-auth-tab]').forEach(function (b) {
+    b.addEventListener('click', function () { setAuthMode(b.getAttribute('data-auth-tab')); });
+  });
+
+  function renderAuthState() {
+    var successShown = !$('#formSuccess').hidden;
+    $('#authBox').hidden = !!user || successShown;
+    form.hidden = !user || successShown;
+    var who = $('#whoami');
+    who.innerHTML = '';
+    if (user) {
+      who.appendChild(el('span', '', T('whoami', { name: user.name, phone: user.phone })));
+      var out = el('button', 'link-btn', T('notMe'));
+      out.type = 'button';
+      out.addEventListener('click', userLogout);
+      who.appendChild(out);
+    }
+    $('#cabinetGuest').hidden = !!user;
+    $('#cabinetUser').hidden = !user;
+    if (user) $('#cabHello').textContent = T('cabHello', { name: user.name, phone: user.phone });
+  }
+
+  $('#authForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = this, btn = $('#authBtn'), errBox = $('#authError');
+    errBox.hidden = true;
+    var payload = { phone: f.phone.value, password: f.password.value, lang: lang };
+    if (authMode === 'register') payload.name = f.name.value.trim();
+    btn.disabled = true;
+    api(authMode === 'register' ? 'userRegister' : 'userLogin', payload).then(function (u) {
+      saveUser({ token: u.token, name: u.name, phone: u.phone });
+      f.reset();
+      toast(T('welcome', { name: u.name }));
+      renderAuthState();
+      loadMy();
+    }).catch(function (err) {
+      errBox.textContent = err.message;
+      errBox.hidden = false;
+    }).then(function () { btn.disabled = false; });
+  });
+
+  function userLogout() {
+    if (user) api('userLogout', user.token).catch(function () { /* сессия бәрібір жойылады */ });
+    clearUser();
+  }
+  $('#userLogout').addEventListener('click', userLogout);
+
+  /* ================= Кабинет ================= */
+  function loadMy() {
+    if (!user) return;
+    $('#myList').innerHTML = '';
+    $('#myList').appendChild(el('p', 'muted', T('loading')));
+    api('myRequests', user.token, lang).then(function (r) {
+      myItems = r.items;
+      renderMy();
+    }).catch(function (err) {
+      if (SESSION_RE.test(err.message)) { clearUser(); return; }
+      $('#myList').innerHTML = '';
+      $('#myList').appendChild(el('div', 'form-error', err.message));
+    });
+  }
+  function renderMy() {
+    var list = $('#myList');
+    list.innerHTML = '';
+    if (!user || !myItems) return;
+    if (!myItems.length) { list.appendChild(el('p', 'muted', T('cabEmpty'))); return; }
+    myItems.forEach(function (it) {
+      var card = el('div', 'my-item');
+      var head = el('p');
+      head.appendChild(el('b', '', it.ticket + '  '));
+      head.appendChild(el('span', 'badge ' + (STATUS_CLASS[it.status] || ''), trStatus(it.status)));
+      card.appendChild(head);
+      card.appendChild(el('p', 'muted', trType(it.type) + ' · ' + T('sent') + ': ' + it.created));
+      card.appendChild(el('div', 'details', it.details));
+      card.appendChild(it.reply ? el('div', 'reply', T('replyLabel') + '\n' + it.reply) : el('p', 'muted', T('noReply')));
+      list.appendChild(card);
+    });
+  }
+  $('#cabRefresh').addEventListener('click', loadMy);
+
+  /* ================= QR-код ================= */
+  function appUrl() {
+    var u = document.body.getAttribute('data-app-url') || '';
+    if (!u || u.indexOf('<' + '?') === 0) u = location.href.split('#')[0].split('?')[0];
+    return u;
+  }
+  function renderQr() {
+    var url = appUrl() + '?page=psych';
+    var box = $('#qrImage');
+    var link = $('#qrLink');
+    link.href = url;
+    link.textContent = url;
+    box.innerHTML = '';
+    if (typeof window.qrcode !== 'function') {
+      box.appendChild(el('p', 'muted', T('qrFail')));
+      $('#qrDownload').hidden = true;
+      return;
+    }
+    var qr = window.qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    var img = el('img');
+    img.src = qr.createDataURL(8, 16);
+    img.alt = 'QR: ' + url;
+    box.appendChild(img);
+    $('#qrDownload').href = img.src;
+    $('#qrDownload').hidden = false;
+  }
+  $('#qrPrint').addEventListener('click', function () { window.print(); });
+
+  /* ================= Іске қосу ================= */
+  applyStatic();
+  setAuthMode('register');
+  renderAuthState();
+  renderQr();
+  if (user) loadMy();
+  renderLearn();
+  renderQuiz();
+  startTrainer();
+
+  /* QR арқылы келгенде: ?page=psych → психологқа өтініш формасы */
+  var startPage = document.body.getAttribute('data-start-page') || '';
+  if (!startPage || startPage.indexOf('<' + '?') === 0) {
+    var m = /[?&]page=([a-z]+)/.exec(location.search);
+    startPage = m ? m[1] : '';
+  }
+  if (startPage === 'psych') {
+    form.type.value = 'psych';
+    setTimeout(function () { goTo('request'); }, 150);
+  } else if (['trainer', 'learn', 'request', 'cabinet', 'qr', 'status', 'about', 'admin'].indexOf(startPage) !== -1) {
+    setTimeout(function () { goTo(startPage); }, 150);
+  }
+})();
+</script>

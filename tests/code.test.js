@@ -7,7 +7,7 @@ const vm = require('node:vm');
 // Code.gs is plain JS; load it into a sandbox with a CommonJS-like module object.
 const sandbox = { module: { exports: {} }, console };
 vm.createContext(sandbox);
-for (const f of ['Code.gs', 'Auth.gs']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), sandbox);
+for (const f of ['Code.gs', 'Auth.gs', 'Telegram.gs']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), sandbox);
 const C = sandbox.module.exports;
 
 const valid = { name: 'Айдана', contact: '+7 (700) 123-45-67', type: 'legal', details: 'Маған құқықтық кеңес керек.', anonymous: false };
@@ -104,4 +104,21 @@ test('validateRegistration checks phone, name and password length', () => {
 
 test('bytesToHex_ handles signed bytes', () => {
   assert.strictEqual(C.bytesToHex_([0, 15, -1, 127]), '000fff7f');
+});
+
+test('decideContact accepts only the sender own matching number', () => {
+  const c = { phone_number: '77001234567', user_id: 42 };
+  assert.strictEqual(C.decideContact('+77001234567', c, 42), 'verified');
+  assert.strictEqual(C.decideContact('+77001234567', { phone_number: '+7 700 123 45 67', user_id: 42 }, 42), 'verified');
+  assert.strictEqual(C.decideContact('+77009999999', c, 42), 'mismatch');
+  assert.strictEqual(C.decideContact('+77001234567', c, 43), 'notOwn');
+  assert.strictEqual(C.decideContact('+77001234567', { phone_number: '77001234567' }, 42), 'notOwn');
+  assert.strictEqual(C.decideContact('+77001234567', null, 42), 'notOwn');
+});
+
+test('parseStartNonce extracts only safe start payloads', () => {
+  assert.strictEqual(C.parseStartNonce('/start abcdef0123456789abcdef01'), 'abcdef0123456789abcdef01');
+  assert.strictEqual(C.parseStartNonce('/start'), '');
+  assert.strictEqual(C.parseStartNonce('/start ../../x'), '');
+  assert.strictEqual(C.parseStartNonce('hello'), '');
 });

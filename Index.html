@@ -100,8 +100,21 @@
                 <input name="password" type="password" minlength="6" maxlength="64" data-i18n-ph="passPh" autocomplete="new-password" required>
               </label>
               <div class="form-error" id="authError" role="alert" hidden></div>
-              <button class="btn primary block" type="submit" id="authBtn" data-i18n="register"></button>
+              <button class="btn primary block" type="submit" id="authBtn" data-i18n="regBtn"></button>
             </form>
+            <div id="verifyBox" class="verify-box" hidden>
+              <div class="tg-icon">✈</div>
+              <h3 data-i18n="verifyTitle"></h3>
+              <ol class="verify-steps">
+                <li data-i18n="verifyStep1"></li>
+                <li data-i18n="verifyStep2"></li>
+                <li data-i18n="verifyStep3"></li>
+              </ol>
+              <a class="btn primary block tg-btn" id="tgLink" target="_blank" rel="noopener" data-i18n="openTg"></a>
+              <p class="verify-status" id="verifyStatus" aria-live="polite"></p>
+              <div class="form-error" id="verifyError" role="alert" hidden></div>
+              <button class="link-btn" type="button" id="verifyCancel" data-i18n="verifyCancel"></button>
+            </div>
           </div>
 
           <form id="requestForm" novalidate hidden>
@@ -227,6 +240,18 @@
         </form>
         <div id="adminError" class="form-error" role="alert" hidden></div>
         <div id="adminPanel" hidden>
+          <details class="bot-card" id="botCard">
+            <summary><span data-i18n="botTitle"></span> <span class="badge" id="botBadge"></span></summary>
+            <ol class="bot-help">
+              <li data-i18n-html="botHelp1"></li>
+              <li data-i18n="botHelp2"></li>
+              <li data-i18n="botHelp3"></li>
+            </ol>
+            <form id="botForm" class="inline-form">
+              <input name="botToken" data-i18n-ph="botTokenPh" autocomplete="off" spellcheck="false" required>
+              <button class="btn primary" type="submit" data-i18n="save"></button>
+            </form>
+          </details>
           <div class="admin-tools">
             <select id="adminFilter"><option value="" data-i18n="all"></option></select>
             <input id="adminSearch" data-i18n-ph="search">
@@ -255,5 +280,6 @@
   <?!= include('Content'); ?>
   <?!= include('ContentRu'); ?>
   <?!= include('App'); ?>
+  <?!= include('Verify'); ?>
 </body>
 </html>

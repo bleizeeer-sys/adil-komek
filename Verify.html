@@ -1,0 +1,109 @@
+<script>
+/* Telegram арқылы нөмірді растау + админдегі бот баптауы.
+   Подтверждение номера через Telegram + настройка бота в админке. */
+(function () {
+  'use strict';
+  var A = window.ADIL;
+  var $ = A.$, T = A.T;
+  var POLL_MS = 3000;
+  var MAX_MS = 15 * 60 * 1000;
+  var KEY = 'adil_pending_reg';
+  var timer = null, startedAt = 0;
+
+  var local = (function () { try { return localStorage; } catch (e) { return null; } })();
+  function savePending(p) { try { if (p) local.setItem(KEY, JSON.stringify(p)); else local.removeItem(KEY); } catch (e) { /* ignore */ } }
+  function loadPending() { try { return JSON.parse(local.getItem(KEY)); } catch (e) { return null; } }
+
+  function show(on) {
+    $('#verifyBox').hidden = !on;
+    $('#authForm').hidden = on;
+    document.querySelector('.tabs').hidden = on;
+  }
+  function setStatus(text, ok) {
+    var s = $('#verifyStatus');
+    s.textContent = text;
+    s.classList.toggle('ok', !!ok);
+  }
+  function setError(msg) {
+    var e = $('#verifyError');
+    e.textContent = msg || '';
+    e.hidden = !msg;
+  }
+
+  function stop() { clearTimeout(timer); timer = null; }
+
+  function cancel() {
+    stop();
+    savePending(null);
+    setError('');
+    show(false);
+  }
+
+  function poll(p) {
+    if (Date.now() - startedAt > MAX_MS) { stop(); savePending(null); setError(T('verifyTimeout')); return; }
+    A.api('checkRegistration', p.nonce, A.lang()).then(function (r) {
+      if (r.done) {
+        stop();
+        savePending(null);
+        setStatus(T('verifyDone'), true);
+        setTimeout(function () { show(false); A.finishLogin(r); }, 700);
+        return;
+      }
+      if (r.mismatch) { stop(); savePending(null); setError(r.message); setStatus(''); return; }
+      timer = setTimeout(function () { poll(p); }, POLL_MS);
+    }).catch(function (err) {
+      stop();
+      savePending(null);
+      setStatus('');
+      setError(err.message);
+    });
+  }
+
+  function begin(p) {
+    stop();
+    savePending({ nonce: p.nonce, link: p.link, at: Date.now() });
+    startedAt = Date.now();
+    $('#tgLink').href = p.link;
+    setError('');
+    setStatus(T('verifyWaiting'));
+    show(true);
+    timer = setTimeout(function () { poll(p); }, POLL_MS);
+  }
+
+  $('#verifyCancel').addEventListener('click', cancel);
+
+  /* Бет қайта ашылса — растауды жалғастыру / Продолжить после перезагрузки */
+  var saved = loadPending();
+  if (saved && saved.nonce && Date.now() - (saved.at || 0) < MAX_MS) {
+    begin(saved);
+    startedAt = saved.at;
+  } else if (saved) {
+    savePending(null);
+  }
+
+  /* ===== Админ: бот ===== */
+  function renderBot(username) {
+    var b = $('#botBadge');
+    b.textContent = username ? T('botOn', { u: username }) : T('botOff');
+    b.className = 'badge ' + (username ? 's2' : 's1');
+    if (!username) $('#botCard').open = true;
+  }
+  function loadBot() {
+    A.api('adminBotStatus', A.adminToken(), A.lang()).then(function (r) { renderBot(r.username); })
+      .catch(function (err) { A.toast(err.message); });
+  }
+  $('#botForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = this, btn = f.querySelector('button');
+    btn.disabled = true;
+    A.api('adminSetBotToken', A.adminToken(), f.botToken.value, A.lang()).then(function (r) {
+      f.reset();
+      renderBot(r.username);
+      A.toast(T('botSaved') + r.username);
+    }).catch(function (err) { A.toast(err.message); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  window.VERIFY = { begin: begin, loadBot: loadBot };
+})();
+</script>

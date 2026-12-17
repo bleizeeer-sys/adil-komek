@@ -87,6 +87,7 @@
     var save = function (items) { try { local.setItem(KEY, JSON.stringify(items)); } catch (e) { /* ignore */ } };
     var now = function () { return new Date().toLocaleString('ru-RU'); };
     var UKEY = 'adil_demo_users';
+    var demoPending = {};
     var loadUsers = function () { try { return JSON.parse(local.getItem(UKEY)) || {}; } catch (e) { return {}; } };
     var normPhone = function (r) {
       var d = String(r || '').replace(/\D/g, '');
@@ -97,14 +98,30 @@
     var ok = function (d) { return { success: true, data: d, error: null }; };
     var fail = function (m) { return { success: false, data: null, error: m }; };
     return {
-      userRegister: function (f) {
+      userStartRegistration: function (f) {
         var users = loadUsers(), p = normPhone(f.phone);
         if (!p) return fail(lang === 'ru' ? 'Неверный номер телефона.' : 'Телефон нөмірі қате.');
         if (users[p]) return fail(lang === 'ru' ? 'Этот номер уже зарегистрирован.' : 'Бұл нөмір тіркелген.');
         if (String(f.password).length < 6) return fail(lang === 'ru' ? 'Пароль не менее 6 символов.' : 'Құпия сөз кемінде 6 таңба.');
-        users[p] = { name: f.name, password: f.password };
+        var nonce = Math.random().toString(16).slice(2, 14) + Math.random().toString(16).slice(2, 14);
+        demoPending[nonce] = { phone: p, name: f.name, password: f.password, polls: 0 };
+        return ok({ nonce: nonce, link: 'https://t.me/demo_bot?start=' + nonce });
+      },
+      checkRegistration: function (nonce) {
+        var pnd = demoPending[nonce];
+        if (!pnd) return fail(lang === 'ru' ? 'Время подтверждения истекло.' : 'Растау уақыты өтті.');
+        if (++pnd.polls < 2) return ok({ done: false });
+        var users = loadUsers();
+        users[pnd.phone] = { name: pnd.name, password: pnd.password };
         try { local.setItem(UKEY, JSON.stringify(users)); } catch (e) { /* ignore */ }
-        return ok({ token: 'demo-' + p, phone: p, name: f.name });
+        delete demoPending[nonce];
+        return ok({ done: true, token: 'demo-' + pnd.phone, phone: pnd.phone, name: pnd.name });
+      },
+      adminBotStatus: function () { return ok({ username: local.getItem('demo_bot') || '' }); },
+      adminSetBotToken: function (t, botToken) {
+        if (!/^\d{5,15}:[A-Za-z0-9_-]{30,50}$/.test(String(botToken).trim())) return fail('Bot token?');
+        local.setItem('demo_bot', 'demo_bot');
+        return ok({ username: 'demo_bot' });
       },
       userLogin: function (f) {
         var u = loadUsers()[normPhone(f.phone)];
@@ -473,6 +490,7 @@
       admin.items = r.items;
       admin.statuses = r.statuses;
       fillStatusFilter();
+      if (window.VERIFY) window.VERIFY.loadBot();
       var link = $('#adminSheet');
       link.hidden = !r.sheetUrl;
       if (r.sheetUrl) link.href = r.sheetUrl;
@@ -565,7 +583,7 @@
     authMode = mode;
     $$('[data-auth-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-auth-tab') === mode); });
     $('#authNameRow').hidden = mode !== 'register';
-    $('#authBtn').textContent = T(mode === 'register' ? 'register' : 'login');
+    $('#authBtn').textContent = T(mode === 'register' ? 'regBtn' : 'login');
     $('#authForm').password.setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
     $('#authError').hidden = true;
   }
@@ -598,17 +616,21 @@
     var payload = { phone: f.phone.value, password: f.password.value, lang: lang };
     if (authMode === 'register') payload.name = f.name.value.trim();
     btn.disabled = true;
-    api(authMode === 'register' ? 'userRegister' : 'userLogin', payload).then(function (u) {
-      saveUser({ token: u.token, name: u.name, phone: u.phone });
-      f.reset();
-      toast(T('welcome', { name: u.name }));
-      renderAuthState();
-      loadMy();
-    }).catch(function (err) {
+    var request = authMode === 'register'
+      ? api('userStartRegistration', payload).then(function (r) { f.reset(); window.VERIFY.begin(r); })
+      : api('userLogin', payload).then(function (u) { f.reset(); finishLogin(u); });
+    request.catch(function (err) {
       errBox.textContent = err.message;
       errBox.hidden = false;
     }).then(function () { btn.disabled = false; });
   });
+
+  function finishLogin(u) {
+    saveUser({ token: u.token, name: u.name, phone: u.phone });
+    toast(T('welcome', { name: u.name }));
+    renderAuthState();
+    loadMy();
+  }
 
   function userLogout() {
     if (user) api('userLogout', user.token).catch(function () { /* сессия бәрібір жойылады */ });
@@ -678,6 +700,12 @@
     $('#qrDownload').hidden = false;
   }
   $('#qrPrint').addEventListener('click', function () { window.print(); });
+
+  /* Verify.html үшін көпір / Мост для Verify.html */
+  window.ADIL = {
+    api: api, T: T, el: el, $: $, toast: toast, finishLogin: finishLogin,
+    adminToken: function () { return admin.token; }, lang: function () { return lang; }
+  };
 
   /* ================= Іске қосу ================= */
   applyStatic();

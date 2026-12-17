@@ -11,10 +11,11 @@ var AUTH = {
   HASH_ROUNDS: 300,
   PHONE_MAX_FAILS: 5,
   LOCK_SEC: 900,
-  REG_PER_MIN: 10
+  REG_PER_MIN: 10,
+  VERIFY_SEC: 900
 };
 
-var USER_HEADERS = ['Телефон', 'Аты-жөні', 'Тұз', 'Хэш', 'Тіркелген', 'Соңғы кіру'];
+var USER_HEADERS = ['Телефон', 'Аты-жөні', 'Тұз', 'Хэш', 'Тіркелген', 'Соңғы кіру', 'Telegram ID'];
 
 /* ===================== Таза функциялар ===================== */
 
@@ -48,28 +49,45 @@ function bytesToHex_(bytes) {
 
 /* ===================== Сервер функциялары ===================== */
 
-function userRegister(input) {
+/**
+ * 1-қадам / Шаг 1: деректерді тексеріп, Telegram арқылы растауға сілтеме береді.
+ * Пайдаланушы тек нөмір расталғаннан кейін жасалады (Telegram.gs → checkRegistration).
+ */
+function userStartRegistration(input) {
   var lang = lang_(input && input.lang);
   try {
     var v = validateRegistration(input);
     if (!v.ok) return fail_(v.errors.join(' '));
+    var bot = getBotUsername_();
+    if (!bot) return fail_(t_('noBot', lang));
     if (!countLimit_('reg_rate_' + Math.floor(Date.now() / 60000), AUTH.REG_PER_MIN, 120)) return fail_(t_('rate', lang));
-    var sheet = getUsersSheet_();
-    var lock = LockService.getScriptLock();
-    lock.waitLock(10000);
-    try {
-      if (findUserRow_(sheet, v.value.phone)) return fail_(t_('exists', lang));
-      var salt = Utilities.getUuid();
-      var now = new Date();
-      sheet.appendRow([sanitizeCell(v.value.phone), v.value.name, salt, hashPassword_(v.value.password, salt), now, now]);
-    } finally {
-      lock.releaseLock();
-    }
-    return ok_(startUserSession_(v.value.phone, v.value.name));
+    if (findUserRow_(getUsersSheet_(), v.value.phone)) return fail_(t_('exists', lang));
+    var salt = Utilities.getUuid();
+    var nonce = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+    var pending = { phone: v.value.phone, name: v.value.name, salt: salt,
+      hash: hashPassword_(v.value.password, salt), lang: lang, status: 'pending' };
+    CacheService.getScriptCache().put('preg_' + nonce, JSON.stringify(pending), AUTH.VERIFY_SEC);
+    return ok_({ nonce: nonce, link: 'https://t.me/' + bot + '?start=' + nonce });
   } catch (err) {
-    console.error('userRegister failed: ' + (err && err.stack || err));
+    console.error('userStartRegistration failed: ' + (err && err.stack || err));
     return fail_(t_('server', lang));
   }
+}
+
+/** Расталған нөмірмен пайдаланушыны жасайды. Нәтиже: сессия немесе null (нөмір бос емес). */
+function createUser_(pending) {
+  var sheet = getUsersSheet_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (findUserRow_(sheet, pending.phone)) return null;
+    var now = new Date();
+    sheet.appendRow([sanitizeCell(pending.phone), pending.name, pending.salt, pending.hash, now, now,
+      String(pending.tgId || '')]);
+  } finally {
+    lock.releaseLock();
+  }
+  return startUserSession_(pending.phone, pending.name);
 }
 
 function userLogin(input) {
@@ -163,6 +181,9 @@ function getUsersSheet_() {
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, USER_HEADERS.length).setFontWeight('bold').setBackground('#dbeafe');
     sheet.hideColumns(3, 2); // тұз бен хэш көрінбейді
+  }
+  if (!sheet.getRange(1, USER_HEADERS.length).getValue()) {
+    sheet.getRange(1, 1, 1, USER_HEADERS.length).setValues([USER_HEADERS]);
   }
   return sheet;
 }

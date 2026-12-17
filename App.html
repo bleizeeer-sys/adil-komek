@@ -204,15 +204,18 @@
   }
 
   /* ================= Навигация ================= */
+  var PAGES = ['home', 'trainer', 'learn', 'request', 'cabinet', 'qr', 'status', 'about', 'admin'];
+  /* Әр мәзір бөлімі — жеке бет / Каждый пункт меню — отдельная страница */
   function goTo(id) {
-    if (id === 'admin') {
-      $('#admin').hidden = false;
-      if (admin.token) loadAdmin();
-    }
-    var target = document.getElementById(id);
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (PAGES.indexOf(id) === -1) id = 'home';
+    if (id === 'admin' && admin.token) loadAdmin();
+    if (id === 'cabinet' && user) loadMy();
+    $$('main > .page').forEach(function (p) { p.classList.toggle('active', p.id === id); });
+    $$('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-nav') === id); });
     $('#nav').classList.remove('open');
     $('#menuBtn').setAttribute('aria-expanded', 'false');
+    window.scrollTo(0, 0);
+    try { history.replaceState(null, '', '#' + id); } catch (e) { /* iframe */ }
   }
   document.addEventListener('click', function (e) {
     var link = e.target.closest('[data-nav]');
@@ -224,15 +227,6 @@
     var open = $('#nav').classList.toggle('open');
     this.setAttribute('aria-expanded', String(open));
   });
-  if ('IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        $$('#nav a').forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-nav') === en.target.id); });
-      });
-    }, { rootMargin: '-45% 0px -50% 0px' });
-    $$('main section').forEach(function (s) { io.observe(s); });
-  }
 
   /* ================= Тренажер-бот ================= */
   var trainer = { i: 0, score: 0, run: 0 };
@@ -324,7 +318,10 @@
     C.TOPICS.forEach(function (t) {
       var d = el('details', 'card');
       var sum = el('summary');
-      sum.appendChild(el('span', 'ico', t.icon));
+      var ico = el('span', 'ico');
+      var svg = window.svgIcon && window.svgIcon(window.ICON_FOR[t.icon] || 'book');
+      if (svg) ico.appendChild(svg); else ico.textContent = t.icon;
+      sum.appendChild(ico);
       sum.appendChild(el('span', '', t.title));
       var body = el('div', 'body');
       body.innerHTML = t.html; // статикалық мазмұн, қолданушы деректері емес
@@ -756,11 +753,12 @@
     var m = /[?&]page=([a-z]+)/.exec(location.search);
     startPage = m ? m[1] : '';
   }
+  if (!startPage) startPage = (location.hash || '').replace('#', '');
   if (startPage === 'psych') {
     form.type.value = 'psych';
-    setTimeout(function () { goTo('request'); }, 150);
-  } else if (['trainer', 'learn', 'request', 'cabinet', 'qr', 'status', 'about', 'admin'].indexOf(startPage) !== -1) {
-    setTimeout(function () { goTo(startPage); }, 150);
+    goTo('request');
+  } else {
+    goTo(startPage);
   }
 })();
 </script>

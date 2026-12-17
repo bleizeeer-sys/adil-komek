@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Әділ Көмек — AI for Integrity</title>
   <link rel="icon" type="image/png" href="https://bleizeeer-sys.github.io/adil-komek/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
   <?!= include('Styles'); ?>
 </head>
 <body data-app-url="<?= appUrl ?>" data-start-page="<?= startPage ?>">
@@ -14,47 +17,83 @@
   <header class="topbar">
     <a class="brand" href="#home" data-nav="home"><img class="logo" src="https://bleizeeer-sys.github.io/adil-komek/logo.png" alt="МККҚ"> <span class="brand-text" data-i18n="brand">Әділ Көмек</span></a>
     <nav id="nav">
-      <a href="#trainer" data-nav="trainer" data-i18n="navTrainer"></a>
-      <a href="#learn" data-nav="learn" data-i18n="navLearn"></a>
-      <a href="#request" data-nav="request" data-i18n="navRequest"></a>
-      <a href="#cabinet" data-nav="cabinet" data-i18n="navCabinet"></a>
-      <a href="#qr" data-nav="qr">QR</a>
-      <a href="#about" data-nav="about" data-i18n="navAbout"></a>
+      <a href="#home" data-nav="home"><i data-icon="home"></i><span data-i18n="navHome"></span></a>
+      <a href="#trainer" data-nav="trainer"><i data-icon="bot"></i><span data-i18n="navTrainer"></span></a>
+      <a href="#learn" data-nav="learn"><i data-icon="book"></i><span data-i18n="navLearn"></span></a>
+      <a href="#request" data-nav="request"><i data-icon="message"></i><span data-i18n="navRequest"></span></a>
+      <a href="#cabinet" data-nav="cabinet"><i data-icon="user"></i><span data-i18n="navCabinet"></span></a>
+      <a href="#qr" data-nav="qr"><i data-icon="qr"></i><span>QR</span></a>
+      <a href="#about" data-nav="about"><i data-icon="info"></i><span data-i18n="navAbout"></span></a>
     </nav>
     <div class="lang-switch" role="group" aria-label="Тіл / Язык">
       <button type="button" data-lang="kk">ҚАЗ</button>
       <button type="button" data-lang="ru">РУС</button>
     </div>
-    <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">☰</button>
+    <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false"><i data-icon="menu"></i></button>
   </header>
 
   <main>
     <!-- ===== Басты / Главная ===== -->
-    <section id="home" class="hero">
-      <div class="wrap">
-        <p class="eyebrow" data-i18n="eyebrow"></p>
-        <h1 data-i18n="heroTitle"></h1>
-        <p class="lead" data-i18n="heroLead"></p>
-        <div class="hero-actions">
-          <a class="btn primary" href="#trainer" data-nav="trainer" data-i18n="heroStart"></a>
-          <a class="btn ghost" href="#request" data-nav="request" data-i18n="heroHelp"></a>
+    <section id="home" class="page">
+      <div class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow"><i data-icon="sparkles"></i><span data-i18n="eyebrow"></span></p>
+            <h1 data-i18n="heroTitle"></h1>
+            <p class="lead" data-i18n="heroLead"></p>
+            <div class="hero-actions">
+              <a class="btn primary lg" href="#trainer" data-nav="trainer"><span data-i18n="heroStart"></span><i data-icon="arrow"></i></a>
+              <a class="btn ghost lg" href="#request" data-nav="request"><i data-icon="heart"></i><span data-i18n="heroHelp"></span></a>
+            </div>
+            <div class="stats">
+              <div><b>8</b><span data-i18n="stat1"></span></div>
+              <div><b>6</b><span data-i18n="stat2"></span></div>
+              <div><b>24/7</b><span data-i18n="stat3"></span></div>
+            </div>
+          </div>
+          <div class="hero-visual" aria-hidden="true">
+            <div class="mock">
+              <div class="mock-head"><span class="avatar"><i data-icon="bot"></i></span><div><b data-i18n="botName"></b><small data-i18n="mockOnline"></small></div><span class="score">+10</span></div>
+              <div class="mock-body">
+                <div class="msg bot" data-i18n="mockQ"></div>
+                <div class="msg user" data-i18n="mockA"></div>
+                <div class="msg bot good" data-i18n="mockR"></div>
+              </div>
+            </div>
+            <div class="float-card fc1"><i data-icon="shield"></i><span data-i18n="mockSafe"></span></div>
+            <div class="float-card fc2"><i data-icon="lock"></i><span data-i18n="mockAnon"></span></div>
+          </div>
         </div>
-        <div class="stats">
-          <div><b>8</b><span data-i18n="stat1"></span></div>
-          <div><b>6</b><span data-i18n="stat2"></span></div>
-          <div><b>24/7</b><span data-i18n="stat3"></span></div>
+      </div>
+      <div class="wrap home-features">
+        <div class="page-head center">
+          <p class="kicker" data-i18n="homeKicker"></p>
+          <h2 data-i18n="homeTitle"></h2>
+          <p class="sub" data-i18n="homeSub"></p>
+        </div>
+        <div class="feature-grid">
+          <a class="feature" href="#trainer" data-nav="trainer"><span class="f-ico c1"><i data-icon="bot"></i></span><h3 data-i18n="navTrainer"></h3><p data-i18n="f1"></p><span class="f-go" data-i18n="open"></span></a>
+          <a class="feature" href="#learn" data-nav="learn"><span class="f-ico c2"><i data-icon="book"></i></span><h3 data-i18n="navLearn"></h3><p data-i18n="f2"></p><span class="f-go" data-i18n="open"></span></a>
+          <a class="feature" href="#request" data-nav="request"><span class="f-ico c3"><i data-icon="heart"></i></span><h3 data-i18n="navRequest"></h3><p data-i18n="f3"></p><span class="f-go" data-i18n="open"></span></a>
+          <a class="feature" href="#cabinet" data-nav="cabinet"><span class="f-ico c4"><i data-icon="user"></i></span><h3 data-i18n="navCabinet"></h3><p data-i18n="f4"></p><span class="f-go" data-i18n="open"></span></a>
+          <a class="feature" href="#status" data-nav="status"><span class="f-ico c5"><i data-icon="search"></i></span><h3 data-i18n="statusTitle"></h3><p data-i18n="f5"></p><span class="f-go" data-i18n="open"></span></a>
+          <a class="feature" href="#qr" data-nav="qr"><span class="f-ico c6"><i data-icon="qr"></i></span><h3>QR</h3><p data-i18n="f6"></p><span class="f-go" data-i18n="open"></span></a>
+        </div>
+        <div class="steps-band">
+          <div class="step"><b>1</b><div><h4 data-i18n="s1t"></h4><p data-i18n="s1"></p></div></div>
+          <div class="step"><b>2</b><div><h4 data-i18n="s2t"></h4><p data-i18n="s2"></p></div></div>
+          <div class="step"><b>3</b><div><h4 data-i18n="s3t"></h4><p data-i18n="s3"></p></div></div>
         </div>
       </div>
     </section>
 
     <!-- ===== Тренажер ===== -->
-    <section id="trainer" class="section">
+    <section id="trainer" class="page section">
       <div class="wrap">
-        <h2 data-i18n="trainerTitle"></h2>
-        <p class="sub" data-i18n="trainerSub"></p>
+        <div class="page-head"><span class="page-ico"><i data-icon="bot"></i></span><div><h2 data-i18n="trainerTitle"></h2><p class="sub" data-i18n="trainerSub"></p></div></div>
         <div class="chat-card">
           <div class="chat-head">
-            <span class="avatar">🤖</span>
+            <span class="avatar"><i data-icon="bot"></i></span>
             <div><b data-i18n="botName"></b><small id="trainerProgress"></small></div>
             <span class="score" id="trainerScore"></span>
           </div>
@@ -65,24 +104,22 @@
     </section>
 
     <!-- ===== Құқықтық білім ===== -->
-    <section id="learn" class="section alt">
+    <section id="learn" class="page section">
       <div class="wrap">
-        <h2 data-i18n="learnTitle"></h2>
-        <p class="sub" data-i18n="learnSub"></p>
+        <div class="page-head"><span class="page-ico"><i data-icon="book"></i></span><div><h2 data-i18n="learnTitle"></h2><p class="sub" data-i18n="learnSub"></p></div></div>
         <div class="cards" id="learnCards"></div>
         <div class="quiz-card">
-          <h3 data-i18n="quizTitle"></h3>
+          <h3><i data-icon="target"></i><span data-i18n="quizTitle"></span></h3>
           <div id="quizBox"></div>
         </div>
       </div>
     </section>
 
     <!-- ===== Өтініш / Обращение ===== -->
-    <section id="request" class="section">
+    <section id="request" class="page section">
       <div class="wrap narrow">
+        <div class="page-head"><span class="page-ico"><i data-icon="heart"></i></span><div><h2 data-i18n="navRequest"></h2><p class="sub" data-i18n="formSub"></p></div></div>
         <div class="form-card">
-          <h2 data-i18n="brand"></h2>
-          <p class="sub" data-i18n="formSub"></p>
 
           <div id="authBox" class="auth-box">
             <p class="auth-note" data-i18n="authNote"></p>
@@ -104,7 +141,7 @@
               <button class="btn primary block" type="submit" id="authBtn" data-i18n="regBtn"></button>
             </form>
             <div id="verifyBox" class="verify-box" hidden>
-              <div class="tg-icon">✈</div>
+              <div class="tg-icon"><i data-icon="send"></i></div>
               <h3 data-i18n="verifyTitle"></h3>
               <ol class="verify-steps">
                 <li data-i18n="verifyStep1"></li>
@@ -152,7 +189,7 @@
           </form>
 
           <div class="success" id="formSuccess" hidden>
-            <div class="big-check">✓</div>
+            <div class="big-check"><i data-icon="check"></i></div>
             <h3 data-i18n="okTitle"></h3>
             <p data-i18n="okText"></p>
             <div class="ticket"><span id="ticketValue"></span><button class="btn small" id="copyTicket" type="button" data-i18n="copy"></button></div>
@@ -167,10 +204,10 @@
     </section>
 
     <!-- ===== Кабинет ===== -->
-    <section id="cabinet" class="section alt">
+    <section id="cabinet" class="page section">
       <div class="wrap narrow">
+        <div class="page-head"><span class="page-ico"><i data-icon="user"></i></span><div><h2 data-i18n="navCabinet"></h2></div></div>
         <div class="form-card">
-          <h2 data-i18n="navCabinet"></h2>
           <div id="cabinetGuest">
             <p class="sub" data-i18n="cabGuest"></p>
             <div class="row-actions"><a class="btn primary" href="#request" data-nav="request" data-i18n="cabLoginBtn"></a></div>
@@ -197,7 +234,7 @@
     </section>
 
     <!-- ===== QR ===== -->
-    <section id="qr" class="section">
+    <section id="qr" class="page section">
       <div class="wrap narrow">
         <div class="form-card qr-card" id="qrPoster">
           <h2 data-i18n="qrTitle"></h2>
@@ -216,11 +253,10 @@
     </section>
 
     <!-- ===== Мәртебе / Статус ===== -->
-    <section id="status" class="section alt">
+    <section id="status" class="page section">
       <div class="wrap narrow">
+        <div class="page-head"><span class="page-ico"><i data-icon="search"></i></span><div><h2 data-i18n="statusTitle"></h2><p class="sub" data-i18n="statusSub"></p></div></div>
         <div class="form-card">
-          <h2 data-i18n="statusTitle"></h2>
-          <p class="sub" data-i18n="statusSub"></p>
           <form id="statusForm" class="inline-form">
             <input name="ticket" placeholder="ADL-XXXXXX" maxlength="12" required aria-label="ADL-XXXXXX">
             <button class="btn primary" type="submit" data-i18n="check"></button>
@@ -231,24 +267,24 @@
     </section>
 
     <!-- ===== Жоба туралы / О проекте ===== -->
-    <section id="about" class="section">
+    <section id="about" class="page section">
       <div class="wrap">
-        <h2 data-i18n="navAbout"></h2>
+        <div class="page-head"><span class="page-ico"><i data-icon="info"></i></span><div><h2 data-i18n="navAbout"></h2><p class="sub" data-i18n="aboutSub"></p></div></div>
         <div class="about-grid">
-          <article><h3 data-i18n="aGoal"></h3><div data-i18n-html="aGoalText"></div></article>
-          <article><h3 data-i18n="aAi"></h3><div data-i18n-html="aAiText"></div></article>
-          <article><h3 data-i18n="aFeat"></h3><div data-i18n-html="aFeatText"></div></article>
-          <article><h3 data-i18n="aPract"></h3><div data-i18n-html="aPractText"></div></article>
-          <article><h3 data-i18n="aUse"></h3><div data-i18n-html="aUseText"></div></article>
-          <article><h3 data-i18n="aLaw"></h3><div data-i18n-html="aLawText"></div></article>
+          <article><span class="a-ico"><i data-icon="target"></i></span><h3 data-i18n="aGoal"></h3><div data-i18n-html="aGoalText"></div></article>
+          <article><span class="a-ico"><i data-icon="sparkles"></i></span><h3 data-i18n="aAi"></h3><div data-i18n-html="aAiText"></div></article>
+          <article><span class="a-ico"><i data-icon="star"></i></span><h3 data-i18n="aFeat"></h3><div data-i18n-html="aFeatText"></div></article>
+          <article><span class="a-ico"><i data-icon="check"></i></span><h3 data-i18n="aPract"></h3><div data-i18n-html="aPractText"></div></article>
+          <article><span class="a-ico"><i data-icon="school"></i></span><h3 data-i18n="aUse"></h3><div data-i18n-html="aUseText"></div></article>
+          <article><span class="a-ico"><i data-icon="scale"></i></span><h3 data-i18n="aLaw"></h3><div data-i18n-html="aLawText"></div></article>
         </div>
       </div>
     </section>
 
     <!-- ===== Админ ===== -->
-    <section id="admin" class="section alt" hidden>
+    <section id="admin" class="page section">
       <div class="wrap">
-        <h2 data-i18n="adminTitle"></h2>
+        <div class="page-head"><span class="page-ico"><i data-icon="lock"></i></span><div><h2 data-i18n="adminTitle"></h2></div></div>
         <form id="loginForm" class="inline-form narrow-form">
           <input type="password" name="password" data-i18n-ph="password" required autocomplete="current-password">
           <button class="btn primary" type="submit" data-i18n="login"></button>
@@ -282,9 +318,10 @@
   </main>
 
   <footer class="footer">
-    <div class="wrap">
-      <p>© 2026 <span data-i18n="brand"></span> · AI for Integrity · «Парасатты ұрпақ»</p>
-      <a href="#admin" data-nav="admin" class="muted" data-i18n="admin"></a>
+    <div class="wrap footer-grid">
+      <div class="f-brand"><img class="logo" src="https://bleizeeer-sys.github.io/adil-komek/logo.png" alt=""><div><b data-i18n="brand"></b><small data-i18n="footerOrg"></small></div></div>
+      <p class="f-note">AI for Integrity · «Парасатты ұрпақ» · © 2026</p>
+      <a href="#admin" data-nav="admin" class="f-admin"><i data-icon="lock"></i><span data-i18n="admin"></span></a>
     </div>
   </footer>
 
@@ -294,6 +331,7 @@
   <?!= include('I18n'); ?>
   <?!= include('Content'); ?>
   <?!= include('ContentRu'); ?>
+  <?!= include('Icons'); ?>
   <?!= include('App'); ?>
   <?!= include('Verify'); ?>
 </body>

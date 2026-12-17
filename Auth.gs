@@ -121,6 +121,60 @@ function userLogout(token) {
   return ok_(true);
 }
 
+/**
+ * Аккаунтты жою / Удаление аккаунта (құпия сөзбен расталады).
+ * Пайдаланушы жолы өшіріледі, өтініштер аккаунттан ажыратылады (психолог үшін өтініштің өзі сақталады).
+ */
+function userDeleteAccount(token, password, rawLang) {
+  var lang = lang_(rawLang);
+  try {
+    var user = getUser_(token);
+    if (!user) return fail_(t_('needLogin', lang));
+    var cache = CacheService.getScriptCache();
+    var failKey = 'ufail_' + user.phone;
+    var fails = Number(cache.get(failKey) || 0);
+    if (fails >= AUTH.PHONE_MAX_FAILS) return fail_(t_('locked', lang));
+    var sheet = getUsersSheet_();
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var row = findUserRow_(sheet, user.phone);
+      if (!row) return fail_(t_('needLogin', lang));
+      var r = sheet.getRange(row, 1, 1, 4).getValues()[0];
+      if (hashPassword_(String(password || ''), r[2]) !== r[3]) {
+        cache.put(failKey, String(fails + 1), AUTH.LOCK_SEC);
+        return fail_(t_('badPass', lang));
+      }
+      sheet.deleteRow(row);
+      unlinkRequests_(user.phone);
+    } finally {
+      lock.releaseLock();
+    }
+    cache.remove('usr_' + token);
+    cache.remove(failKey);
+    return ok_(true);
+  } catch (err) {
+    console.error('userDeleteAccount failed: ' + (err && err.stack || err));
+    return fail_(t_('server', lang));
+  }
+}
+
+/** Өтініштер кестесінде осы нөмірдің «Аккаунт» ұяшықтарын тазалайды. */
+function unlinkRequests_(phone) {
+  var sheet = getSheet_();
+  var last = sheet.getLastRow();
+  if (last < 2) return;
+  var range = sheet.getRange(2, COL.account, last - 1, 1);
+  var values = range.getValues();
+  var changed = false;
+  var cleaned = values.map(function (v) {
+    if (v[0] !== phone) return v;
+    changed = true;
+    return [''];
+  });
+  if (changed) range.setValues(cleaned);
+}
+
 /** Кабинет: пайдаланушының өз өтініштері. */
 function myRequests(token, rawLang) {
   var lang = lang_(rawLang);

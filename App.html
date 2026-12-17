@@ -136,6 +136,14 @@
         return ok({ token: 'demo-' + normPhone(f.phone), phone: normPhone(f.phone), name: u.name });
       },
       userLogout: function () { return ok(true); },
+      userDeleteAccount: function (tok, pw) {
+        var users = loadUsers(), p = String(tok).replace('demo-', '');
+        if (!users[p]) return fail(lang === 'ru' ? 'Войдите снова.' : 'Қайта кіріңіз.');
+        if (users[p].password !== pw) return fail(lang === 'ru' ? 'Неверный пароль.' : 'Құпия сөз қате.');
+        delete users[p];
+        try { local.setItem(UKEY, JSON.stringify(users)); } catch (e) { /* ignore */ }
+        return ok(true);
+      },
       myRequests: function (tok) {
         var p = String(tok).replace('demo-', '');
         return ok({ items: load().filter(function (x) { return x.account === p; }).reverse() });
@@ -644,6 +652,24 @@
     clearUser();
   }
   $('#userLogout').addEventListener('click', userLogout);
+
+  $('#deleteForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = this, btn = f.querySelector('button'), errBox = $('#deleteError');
+    errBox.hidden = true;
+    if (!user || !f.password.value) { f.password.focus(); return; }
+    if (!window.confirm(T('delConfirm'))) return;
+    btn.disabled = true;
+    api('userDeleteAccount', user.token, f.password.value, lang).then(function () {
+      f.reset();
+      $('#deleteZone').open = false;
+      clearUser();
+      toast(T('delDone'));
+    }).catch(function (err) {
+      errBox.textContent = err.message;
+      errBox.hidden = false;
+    }).then(function () { btn.disabled = false; });
+  });
 
   /* ================= Кабинет ================= */
   function loadMy() {
